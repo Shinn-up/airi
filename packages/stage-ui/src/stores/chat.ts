@@ -43,6 +43,7 @@ import {
   AIRI_CHAT_SESSION_ID_HEADER,
 } from '../libs/product-signals/headers'
 import { fitRequestSize } from '../libs/request-size-budget'
+import { memoryOpsBlockFor, memoryOpsSearchFor, useMemoryOpsEnabled } from '../memory-ops/wiring'
 import { getSpeechBusContext, voiceGenerationEnded } from '../services/speech/bus'
 import { projectApprovalHistory } from '../tools/approval-projection'
 import { ASK_QUESTIONS_TOOL_NAME, askQuestionsContent, composeAskQuestionsPrompt, createAskQuestionsTool } from '../tools/ask-questions'
@@ -50,6 +51,7 @@ import { composeDrawCardPrompt, createDrawCardTool, DRAW_CARD_TOOL_NAME, drawCar
 import { createJudgeRecipeTool, judgmentSkillText } from '../tools/judge-recipe'
 import { projectMcpCatalogHistory } from '../tools/mcp-catalog-projection'
 import { composeMemoryPrompt, createMemoryApprovalTools, createMemoryTools } from '../tools/memory'
+import { createPersonalMemoryTools } from '../tools/personal-memory'
 import { createProposeRecipeTool } from '../tools/propose-recipe'
 import { createSearchIconsTool } from '../tools/search-icons'
 import { createUseRecipeTool } from '../tools/use-recipe'
@@ -328,6 +330,7 @@ export const useChatStore = defineStore('chat', () => {
   const cardStore = useAiriCardStore()
   const recipes = useRecipesStore()
   const memory = useMemoryStore()
+  const memoryOpsEnabled = useMemoryOpsEnabled()
   // The leader makes the cards of tool calls for every window, so its synced action must exist in the leader even when
   // the leader shows no tool call. Every window creates the chat store, so the chat store creates the card store too.
   const toolCards = useToolCardsStore()
@@ -347,6 +350,7 @@ export const useChatStore = defineStore('chat', () => {
     const persona = personaOf(sessionId)
     const identity = composeSystemPrompt(cardStore.getSystemPrompt(persona))
       + (memory.enabled ? composeMemoryPrompt(memory.indexFor(persona), { approvals: asksApprovals(sessionId) }) : '')
+      + (memoryOpsEnabled.value ? memoryOpsBlockFor(persona) : '')
       + (drawsCards(sessionId) ? composeDrawCardPrompt(toolCards.replyCardFrequency, { askQuestions: asksQuestions(sessionId) }) : '')
       + (asksQuestions(sessionId) ? composeAskQuestionsPrompt() : '')
     const recipeId = chatSession.sessionMetas[sessionId]?.recipeId
@@ -761,6 +765,7 @@ export const useChatStore = defineStore('chat', () => {
     const sourceTools = async () => [
       ...(typeof tools === 'function' ? await tools() ?? [] : tools ?? []),
       ...memory.enabled ? await createMemoryTools({ read: id => memory.read(id, persona), write: entry => memory.write(entry, persona), forget: id => memory.forget(id, persona) }) : [],
+      ...memoryOpsEnabled.value ? await createPersonalMemoryTools({ search: query => memoryOpsSearchFor(persona, query) }, { enabled: true }) : [],
     ]
     // A recipe's own session runs only that recipe. It cannot start recipes, save them, or choose silence.
     if (isTaskSession(sessionId))

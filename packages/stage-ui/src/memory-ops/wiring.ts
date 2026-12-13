@@ -1,0 +1,88 @@
+import type { MemoryOpsSource, TurnKind } from './inject'
+import type { MemoryOpsStore } from './store'
+import type { RecallHit } from './types'
+
+import indexedDbDriver from 'unstorage/drivers/indexedb'
+
+import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
+import { createStorage, prefixStorage } from 'unstorage'
+
+import { buildMemoryOpsBlock } from './inject'
+import { proactiveFacts, recall, search } from './recall'
+import { MemoryOpsStore as MemoryOpsStoreClass } from './store'
+
+/** P1 口径的缺省半衰期（天）。角色卡带 memory_policy 时由后续切片覆盖。 */
+export const DEFAULT_HALF_LIFE_DAYS = 14
+
+/**
+ * 个人记忆管线开关，默认关。关闭时工具清单与系统提示词与上游基线逐字一致，
+ * 本模块的任何存储与锁都不被触达。
+ */
+export function useMemoryOpsEnabled() {
+  return useLocalStorageManualReset<boolean>('memory-ops/enabled', false)
+}
+
+function personaStorage(characterId: string) {
+  // 独立 IndexedDB 库，不挂上游共享 storage 单例，避免越界改动其清理约定。
+  const base = createStorage({ driver: indexedDbDriver({ dbName: 'airi-memory-ops', storeName: 'records' }) })
+  return prefixStorage(base, `persona:${characterId}`)
+}
+
+function withPersonaLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (locks == null)
+    return fn()
+  return locks.request(`airi:memory-ops:${characterId}`, fn)
+}
+
+const loaded = new Map<string, MemoryOpsStore>()
+const loading = new Map<string, Promise<void>>()
+
+async function openStore(characterId: string): Promise<MemoryOpsStore | undefined> {
+  try {
+    const store = await MemoryOpsStoreClass.open({
+      storage: personaStorage(characterId),
+      clock: { now: () => new Date() },
+      withLock: fn => withPersonaLock(characterId, fn),
+    })
+    loaded.set(characterId, store)
+    return store
+  }
+  finally {
+    loading.delete(characterId)
+  }
+}
+
+/** 非阻塞预热：提示词组装是同步的，首轮可能还是空块，装载后下一步起命中。 */
+function ensureLoaded(characterId: string): void {
+  if (loaded.has(characterId) || loading.has(characterId))
+    return
+  // 装载失败静默重试到下一次组装：flag 关时不触达这里，失败只影响个人记忆注入。
+  loading.set(characterId, openStore(characterId).then(() => {}, () => {}))
+}
+
+function sourceOf(store: MemoryOpsStore): MemoryOpsSource {
+  return {
+    recallHits: now => recall(store, now, DEFAULT_HALF_LIFE_DAYS),
+    proactiveHits: now => proactiveFacts(store, now, DEFAULT_HALF_LIFE_DAYS),
+  }
+}
+
+/** 每轮注入块（同步）。flag 关闭或存储未就绪时返回空串，逐字等于基线输出。 */
+export function memoryOpsBlockFor(characterId: string, kind: TurnKind = 'turn'): string {
+  ensureLoaded(characterId)
+  const store = loaded.get(characterId)
+  if (store == null)
+    return ''
+  return buildMemoryOpsBlock(sourceOf(store), new Date(), { enabled: true, kind })
+}
+
+/** search 工具的数据缝：等待装载完成后走 memory-ops 的 search（热+冷，含 tier）。 */
+export async function memoryOpsSearchFor(characterId: string, query: string): Promise<RecallHit[]> {
+  ensureLoaded(characterId)
+  await loading.get(characterId)
+  const store = loaded.get(characterId)
+  if (store == null)
+    throw new Error('个人记忆存储不可用')
+  return search(store, query, new Date(), DEFAULT_HALF_LIFE_DAYS)
+}
