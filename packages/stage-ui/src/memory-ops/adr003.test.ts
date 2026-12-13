@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
 import type { Fact } from './types'
-import { Clock, EMPTY_DAY, HALF, POLICY, fixtures, kPressureDay, newStorage, stubExtractor } from './test-helpers'
-import { MemoryOpsStore } from './store'
+
+import { describe, expect, it } from 'vitest'
+
 import { consolidate } from './consolidation'
 import { recall, search } from './recall'
+import { MemoryOpsStore } from './store'
+import { Clock, EMPTY_DAY, fixtures, HALF, kPressureDay, newStorage, POLICY, stubExtractor } from './test-helpers'
 
 // 移植自 airi-ops-demo tests/unit/test_p1_adr003.py（Case10/11/16），断言逐条对应
 
@@ -27,13 +29,13 @@ function state(store: MemoryOpsStore) {
 /** 只复制账本分段、不带快照 → 逼出全量重放路径 */
 async function copyLedgerOnly(source: ReturnType<typeof newStorage>, target: ReturnType<typeof newStorage>) {
   for (const key of await source.getKeys()) {
-    if (key.startsWith('ledger/'))
+    if (key.startsWith('ledger:'))
       await target.setItem(key, await source.getItem(key))
   }
 }
 
-describe('P1-CASE-10 冷热 sweep 归档与复活', () => {
-  it('T06 归档先写账本再落冷层，召回为空且重跑幂等', async () => {
+describe('p1-CASE-10 冷热 sweep 归档与复活', () => {
+  it('t06 归档先写账本再落冷层，召回为空且重跑幂等', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, d1Day(), stubExtractor, POLICY)
@@ -56,7 +58,7 @@ describe('P1-CASE-10 冷热 sweep 归档与复活', () => {
     expect(store.eventsOf('fact_archived')).toHaveLength(2)
   })
 
-  it('T07 冷层事实被再提及后复活回热层', async () => {
+  it('t07 冷层事实被再提及后复活回热层', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, d1Day(), stubExtractor, POLICY)
@@ -77,8 +79,8 @@ describe('P1-CASE-10 冷热 sweep 归档与复活', () => {
   })
 })
 
-describe('P1-CASE-11 top-K 召回与全库 search', () => {
-  it('T10 召回截断到 20 条，search 补位命中未入 top-K 的热层事实', async () => {
+describe('p1-CASE-11 top-K 召回与全库 search', () => {
+  it('t10 召回截断到 20 条，search 补位命中未入 top-K 的热层事实', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     const result = await consolidate(store, kPressureDay(), stubExtractor, POLICY)
@@ -95,7 +97,7 @@ describe('P1-CASE-11 top-K 召回与全库 search', () => {
     expect(found[0].tier).toBe('hot')
   })
 
-  it('T10 归档后 search 仍可命中冷层，tier 标记为 cold', async () => {
+  it('t10 归档后 search 仍可命中冷层，tier 标记为 cold', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, kPressureDay(), stubExtractor, POLICY)
@@ -109,8 +111,8 @@ describe('P1-CASE-11 top-K 召回与全库 search', () => {
   })
 })
 
-describe('P1-CASE-16 快照重放与隐私墓碑', () => {
-  it('T14 快照+尾账重放与全量重放状态一致', async () => {
+describe('p1-CASE-16 快照重放与隐私墓碑', () => {
+  it('t14 快照+尾账重放与全量重放状态一致', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const storage = newStorage()
     const store = await MemoryOpsStore.open({ storage, clock })
@@ -133,7 +135,7 @@ describe('P1-CASE-16 快照重放与隐私墓碑', () => {
     expect(state(fullReplay)).toEqual(expected)
   })
 
-  it('T14 删除跨分段生效为墓碑，且编号不复用', async () => {
+  it('t14 删除跨分段生效为墓碑，且编号不复用', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const storage = newStorage()
     const store = await MemoryOpsStore.open({ storage, clock })

@@ -1,7 +1,11 @@
-import { createStorage } from 'unstorage'
-import memoryDriver from 'unstorage/drivers/memory'
 import type { DayLog, MemoryOpsPolicy } from './types'
-import fixturesJson from './fixtures/day_logs.json'
+
+import memoryDriver from 'unstorage/drivers/memory'
+
+import { parseISO } from 'date-fns'
+import { createStorage } from 'unstorage'
+
+import fixturesJson from './fixtures/day-logs.json'
 
 export const fixtures = fixturesJson as unknown as Record<string, DayLog>
 
@@ -24,11 +28,12 @@ export function stubExtractor(log: DayLog) {
 export class Clock {
   private current: Date
   constructor(iso: string) {
-    this.current = new Date(iso)
+    this.current = parseISO(iso)
   }
+
   now = (): Date => this.current
   set(iso: string): void {
-    this.current = new Date(iso)
+    this.current = parseISO(iso)
   }
 }
 

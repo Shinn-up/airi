@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { Clock, HALF, POLICY, fixtures, newStorage, stubExtractor } from './test-helpers'
-import { MemoryOpsStore } from './store'
+
 import { consolidate } from './consolidation'
 import { effectiveStrength } from './decay'
 import { proactiveFacts, recall } from './recall'
+import { MemoryOpsStore } from './store'
+import { Clock, fixtures, HALF, newStorage, POLICY, stubExtractor } from './test-helpers'
 
 // 移植自 airi-ops-demo tests/unit/test_p1_cases.py（Case01/03/08），断言逐条对应
-describe('P1-CASE-01 每日固化与次日召回', () => {
-  it('T01 固化入账含来源轮次，次日召回命中且有效强度达标', async () => {
+describe('p1-CASE-01 每日固化与次日召回', () => {
+  it('t01 固化入账含来源轮次，次日召回命中且有效强度达标', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     const result = await consolidate(store, fixtures.D1, stubExtractor, POLICY)
@@ -34,7 +35,7 @@ describe('P1-CASE-01 每日固化与次日召回', () => {
     expect(mango.sourceTurnIds).toEqual(['t1'])
   })
 
-  it('T02 同日重复触发幂等，只跑一次', async () => {
+  it('t02 同日重复触发幂等，只跑一次', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D1, stubExtractor, POLICY)
@@ -45,8 +46,8 @@ describe('P1-CASE-01 每日固化与次日召回', () => {
   })
 })
 
-describe('P1-CASE-03 衰减与再提及', () => {
-  it('T04/T05 跌破阈值后不再自动召回，被再提及后复活增强', async () => {
+describe('p1-CASE-03 衰减与再提及', () => {
+  it('t04/T05 跌破阈值后不再自动召回，被再提及后复活增强', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D1, stubExtractor, POLICY)
@@ -66,8 +67,8 @@ describe('P1-CASE-03 衰减与再提及', () => {
   })
 })
 
-describe('P1-CASE-08 话题回避', () => {
-  it('T08 回避话题不主动提起，但被直接问到时可召回', async () => {
+describe('p1-CASE-08 话题回避', () => {
+  it('t08 回避话题不主动提起，但被直接问到时可召回', async () => {
     const clock = new Clock('2026-12-02T20:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D4, stubExtractor, POLICY)
@@ -85,7 +86,7 @@ describe('P1-CASE-08 话题回避', () => {
     expect(asked[0].factId).toBe('F01')
   })
 
-  it('T09 回避登记后新对话仍正常固化记忆', async () => {
+  it('t09 回避登记后新对话仍正常固化记忆', async () => {
     const clock = new Clock('2026-12-02T20:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D4, stubExtractor, POLICY)
