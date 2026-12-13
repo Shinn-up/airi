@@ -47,7 +47,7 @@ describe('p1-CASE-01 每日固化与次日召回', () => {
 })
 
 describe('p1-CASE-03 衰减与再提及', () => {
-  it('t04/T05 跌破阈值后不再自动召回，被再提及后复活增强', async () => {
+  it('t03 超半衰期淡忘，再提及回升并重新命中', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D1, stubExtractor, POLICY)
@@ -68,7 +68,7 @@ describe('p1-CASE-03 衰减与再提及', () => {
 })
 
 describe('p1-CASE-08 话题回避', () => {
-  it('t08 回避话题不主动提起，但被直接问到时可召回', async () => {
+  it('t04 回避话题不主动提起，但被直接问到时可召回', async () => {
     const clock = new Clock('2026-12-02T20:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D4, stubExtractor, POLICY)
@@ -86,7 +86,7 @@ describe('p1-CASE-08 话题回避', () => {
     expect(asked[0].factId).toBe('F01')
   })
 
-  it('t09 回避登记后新对话仍正常固化记忆', async () => {
+  it('t04 回避登记后新对话仍正常固化记忆', async () => {
     const clock = new Clock('2026-12-02T20:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, fixtures.D4, stubExtractor, POLICY)

@@ -80,7 +80,7 @@ describe('p1-CASE-10 冷热 sweep 归档与复活', () => {
 })
 
 describe('p1-CASE-11 top-K 召回与全库 search', () => {
-  it('t10 召回截断到 20 条，search 补位命中未入 top-K 的热层事实', async () => {
+  it('t08 召回截断到 20 条，search 补位命中未入 top-K 的热层事实', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     const result = await consolidate(store, kPressureDay(), stubExtractor, POLICY)
@@ -97,7 +97,7 @@ describe('p1-CASE-11 top-K 召回与全库 search', () => {
     expect(found[0].tier).toBe('hot')
   })
 
-  it('t10 归档后 search 仍可命中冷层，tier 标记为 cold', async () => {
+  it('t08 归档后 search 仍可命中冷层，tier 标记为 cold', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     await consolidate(store, kPressureDay(), stubExtractor, POLICY)
@@ -112,7 +112,7 @@ describe('p1-CASE-11 top-K 召回与全库 search', () => {
 })
 
 describe('p1-CASE-16 快照重放与隐私墓碑', () => {
-  it('t14 快照+尾账重放与全量重放状态一致', async () => {
+  it('t09 快照+尾账重放与全量重放状态一致', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const storage = newStorage()
     const store = await MemoryOpsStore.open({ storage, clock })
@@ -135,7 +135,7 @@ describe('p1-CASE-16 快照重放与隐私墓碑', () => {
     expect(state(fullReplay)).toEqual(expected)
   })
 
-  it('t14 删除跨分段生效为墓碑，且编号不复用', async () => {
+  it('t10 删除跨分段生效为墓碑，且编号不复用', async () => {
     const clock = new Clock('2026-12-01T22:00:00')
     const storage = newStorage()
     const store = await MemoryOpsStore.open({ storage, clock })

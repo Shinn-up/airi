@@ -19,7 +19,7 @@ async function builtStore() {
 }
 
 describe('p1-CASE-09 纠正覆盖', () => {
-  it('t03 纠正后新版本为准，修订日志留旧版内容与源轮次', async () => {
+  it('t11 纠正后新版本为准，修订日志留旧版内容与源轮次', async () => {
     const { store, clock } = await builtStore()
     clock.set('2026-12-04T09:00:00')
     const fact = await store.correct('F01', NEW, 't7', { keywords: ['菠萝', '过敏'] })
@@ -38,7 +38,7 @@ describe('p1-CASE-09 纠正覆盖', () => {
     expect(events.at(-1)!.old_content).toBe(OLD)
   })
 
-  it('t03 账本重放可复原纠正后的内容与修订', async () => {
+  it('t11 账本重放可复原纠正后的内容与修订', async () => {
     const { store, clock, storage } = await builtStore()
     clock.set('2026-12-04T09:00:00')
     await store.correct('F01', NEW, 't7', { keywords: ['菠萝', '过敏'] })
@@ -48,7 +48,7 @@ describe('p1-CASE-09 纠正覆盖', () => {
     expect(reloaded.facts.get('F01')!.keywords).toEqual(['菠萝', '过敏'])
   })
 
-  it('t03 固化遇到 corrects 候选走纠正、不另立新事实', async () => {
+  it('t11 固化遇到 corrects 候选走纠正、不另立新事实', async () => {
     const { store, clock } = await builtStore()
     clock.set('2026-12-04T22:00:00')
     const result = await consolidate(store, fixtures.D6, stubExtractor, POLICY)
@@ -59,7 +59,7 @@ describe('p1-CASE-09 纠正覆盖', () => {
     expect(done.corrected).toEqual(['F01'])
   })
 
-  it('t03 纠正目标不存在时记 skipped 原因而非崩溃', async () => {
+  it('t11 纠正目标不存在时记 skipped 原因而非崩溃', async () => {
     const clock = new Clock('2026-12-04T22:00:00')
     const store = await MemoryOpsStore.open({ storage: newStorage(), clock })
     expect(await store.correct('F99', NEW, 't7')).toBeNull()
