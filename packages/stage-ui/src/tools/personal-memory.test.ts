@@ -56,7 +56,7 @@ describe('personalMemory_search 注册（T15）', () => {
       customTools: tools,
       activeTools: [],
     })
-    const names = resolved.map(toolNameFrom)
+    const names = resolved.map(tool => toolNameFrom(tool) ?? '')
     expect(names.filter(name => name === PERSONAL_MEMORY_SEARCH_TOOL_NAME)).toHaveLength(1)
     expect(names.filter(name => /builtIn_.*(?:rite|orget|hare|hange)/i.test(name))).toEqual([])
   })
