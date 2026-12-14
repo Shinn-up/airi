@@ -46,8 +46,9 @@ export function kPressureDay(): DayLog {
   return {
     date: '2026-12-01',
     turns: Array.from({ length: 25 }, (_, i) => ({ id: `t${i + 1}`, role: 'user', text: `事实${i + 1}` })),
+    // 内容两两 bigram Jaccard < 0.6，避开 T18 近重复归并，保住 25 条独立事实的前提（与 Python k_pressure_day 同步）。
     candidates: Array.from({ length: 25 }, (_, i) => ({
-      content: `事实${i + 1}`,
+      content: `语料${String(i + 1).padStart(2, '0')}样本${String(i + 1).padStart(2, '0')}终`,
       category: '饮食禁忌',
       keywords: [`kw${String(i + 1).padStart(2, '0')}`],
       sourceTurnIds: [`t${i + 1}`],
