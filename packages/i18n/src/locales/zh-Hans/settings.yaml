@@ -1252,6 +1252,13 @@ pages:
       injection:
         title: 当前注入块
         empty: 本轮没有注入内容。
+      daylog:
+        title: 当日日志
+        empty: 还没有当日日志。
+        turns: 共 {count} 条
+      run-due:
+        label: 补跑固化
+        hint: 手动触发跨日检查，把往日报道的当日日志固化进账本；需先打开个人记忆与档位两个开关。
     memory-long-term:
       enable: 使用长期记忆
       enable-description: 角色会记住聊过的事。关掉后，它什么都不记得。

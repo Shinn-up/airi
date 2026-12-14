@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { DaylogSummaryEntry } from '@proj-airi/stage-ui/stores/memory-ops-auto'
 import type { LedgerEvent, MemoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 
 import { errorMessageFrom } from '@moeru/std'
+import { useMemoryOpsAutoStore } from '@proj-airi/stage-ui/stores/memory-ops-auto'
 import { memoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { Alert, Button, Skeleton } from '@proj-airi/ui'
@@ -11,12 +13,15 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 const { activeCardId } = storeToRefs(useAiriCardStore())
+const auto = useMemoryOpsAutoStore()
 
 type Status = 'loading' | 'ready' | 'unavailable' | 'error'
 
 const status = ref<Status>('loading')
 const snapshot = ref<MemoryOpsDebugSnapshot>()
+const daylogs = ref<DaylogSummaryEntry[]>([])
 const errorMessage = ref('')
+const runningDue = ref(false)
 
 async function load() {
   status.value = 'loading'
@@ -25,11 +30,26 @@ async function load() {
     const next = activeCardId.value === '' ? undefined : await memoryOpsDebugSnapshot(activeCardId.value)
     snapshot.value = next
     status.value = next == null ? 'unavailable' : 'ready'
+    daylogs.value = activeCardId.value === '' ? [] : await auto.daylogSummary(activeCardId.value)
   }
   catch (error) {
     errorMessage.value = errorMessageFrom(error) ?? ''
     status.value = 'error'
   }
+}
+
+/** 补跑固化：等效一次跨日 tick；面板只渲日期与条数，不渲 daylog 原文。 */
+async function runDue() {
+  if (activeCardId.value === '')
+    return
+  runningDue.value = true
+  try {
+    await auto.tick(activeCardId.value)
+  }
+  finally {
+    runningDue.value = false
+  }
+  await load()
 }
 
 onMounted(load)
@@ -67,18 +87,45 @@ function eventDetail(event: LedgerEvent): string {
         <p :class="['text-sm text-neutral-500 dark:text-neutral-400']">
           {{ t('settings.pages.modules.memory-ops.description') }}
         </p>
-        <Button
-          size="sm"
-          color="neutral"
-          :label="t('settings.pages.modules.memory-ops.refresh')"
-          :loading="status === 'loading'"
-          @click="load"
-        />
+        <div :class="['flex items-center gap-2']">
+          <Button
+            size="sm"
+            color="neutral"
+            :label="t('settings.pages.modules.memory-ops.run-due.label')"
+            :loading="runningDue"
+            :title="t('settings.pages.modules.memory-ops.run-due.hint')"
+            @click="runDue"
+          />
+          <Button
+            size="sm"
+            color="neutral"
+            :label="t('settings.pages.modules.memory-ops.refresh')"
+            :loading="status === 'loading'"
+            @click="load"
+          />
+        </div>
       </div>
 
       <div v-if="status === 'unavailable'" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
         {{ t('settings.pages.modules.memory-ops.unavailable') }}
       </div>
+
+      <!-- 当日日志概览：仅日期与条数，聊天原文不上屏 -->
+      <section v-if="daylogs.length > 0" :class="['flex flex-col gap-2']">
+        <h2 :class="['text-lg font-medium']">
+          {{ t('settings.pages.modules.memory-ops.daylog.title') }}
+        </h2>
+        <div :class="['flex flex-col gap-1']">
+          <div
+            v-for="entry in daylogs"
+            :key="entry.date"
+            :class="['rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800', 'flex items-center justify-between']"
+          >
+            <span :class="['text-sm font-medium']">{{ entry.date }}</span>
+            <span :class="['text-xs text-neutral-500 dark:text-neutral-400']">{{ t('settings.pages.modules.memory-ops.daylog.turns', { count: entry.turns }) }}</span>
+          </div>
+        </div>
+      </section>
 
       <template v-else-if="status === 'ready' && snapshot != null">
         <!-- 账本事件尾部 -->

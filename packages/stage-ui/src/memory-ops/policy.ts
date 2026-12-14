@@ -7,6 +7,21 @@ export const DEFAULT_NEVER_REMEMBER = [
   String.raw`密码\s*[:：]?\s*\S+`,
 ]
 
+/** 白名单默认类别，与 airi-ops-demo load_policy 的默认值同口径 */
+export const DEFAULT_REMEMBER = ['饮食禁忌', '重要日期', '反复提及的烦恼', '共同经历的事件']
+
+export const DEFAULT_REVIEW_CYCLE_DAYS = 14
+
+/** 基线 + 角色卡 extensions.airi.ops.memory_policy 覆盖（load_policy 的 TS 口径）。 */
+export function policyFromOps(characterId: string, ops: unknown): MemoryOpsPolicy {
+  return mergeCardMemoryPolicy({
+    remember: [...DEFAULT_REMEMBER],
+    neverRemember: [...DEFAULT_NEVER_REMEMBER],
+    halfLifeDays: DEFAULT_REVIEW_CYCLE_DAYS,
+    characterId,
+  }, ops)
+}
+
 export function neverRememberHit(content: string, policy: MemoryOpsPolicy): boolean {
   return policy.neverRemember.some(pattern => new RegExp(pattern).test(content))
 }

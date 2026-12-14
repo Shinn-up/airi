@@ -13,6 +13,7 @@ import { useVoiceListening, useVoicePushToTalk } from '@proj-airi/stage-ui/compo
 import { CLOUD_ANNOUNCEMENTS_FLAG } from '@proj-airi/stage-ui/libs/feature-flags'
 import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
 import { useIntimacyGatingOn } from '@proj-airi/stage-ui/stores/intimacy'
+import { useMemoryOpsAuto } from '@proj-airi/stage-ui/stores/memory-ops-auto'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useStartupResourcesStore } from '@proj-airi/stage-ui/stores/startup-resources'
@@ -73,6 +74,9 @@ const { stageModelRenderer } = storeToRefs(useSettings())
 
 const { syncBackgroundTheme } = useBackgroundThemeColor({ backgroundSurface, selectedOption, sampledColor })
 onMounted(() => syncBackgroundTheme())
+
+// slice-05 过渡方案：聊天页挂载自动固化调度（双开关关时零触达）。
+useMemoryOpsAuto()
 
 // Small screens offer no control for continuous listening, so only a voice call listens there.
 useVoiceListening({ continuous: () => !isMobile.value })

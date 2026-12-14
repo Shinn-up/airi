@@ -5,7 +5,7 @@ import { categoryWeight } from './decay'
 import { neverRememberHit } from './policy'
 import { sweep } from './sweep'
 
-export type Extractor = (log: DayLog) => Candidate[]
+export type Extractor = (log: DayLog) => Candidate[] | Promise<Candidate[]>
 
 export type ConsolidateSource = 'daily' | 'explicit'
 
@@ -91,7 +91,7 @@ export async function consolidate(
   const merged: string[] = []
   const corrected: string[] = []
   const skipped: [string, string][] = []
-  for (const candidate of extractor(dayLog)) {
+  for (const candidate of await extractor(dayLog)) {
     if (!policy.remember.includes(candidate.category)) {
       await store.event('fact_skipped', { run_id: runId, reason: 'category', content: candidate.content })
       skipped.push([candidate.content, 'category'])

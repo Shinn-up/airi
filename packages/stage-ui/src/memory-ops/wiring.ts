@@ -22,10 +22,22 @@ export function useMemoryOpsEnabled() {
   return useLocalStorageManualReset<boolean>('memory-ops/enabled', false)
 }
 
+let baseStorage: ReturnType<typeof createStorage> | undefined
+
+// 独立 IndexedDB 库，不挂上游共享 storage 单例，避免越界改动其清理约定。
+// 账本走 persona:<id> 前缀，daylog 走顶层 daylog:<persona>:<date>（slice-05），共享同一实例避免双开连接。
+function memoryOpsBase() {
+  baseStorage ??= createStorage({ driver: indexedDbDriver({ dbName: 'airi-memory-ops', storeName: 'records' }) })
+  return baseStorage
+}
+
 function personaStorage(characterId: string) {
-  // 独立 IndexedDB 库，不挂上游共享 storage 单例，避免越界改动其清理约定。
-  const base = createStorage({ driver: indexedDbDriver({ dbName: 'airi-memory-ops', storeName: 'records' }) })
-  return prefixStorage(base, `persona:${characterId}`)
+  return prefixStorage(memoryOpsBase(), `persona:${characterId}`)
+}
+
+/** 当日聊天日志（daylog）的存储缝：appendTurn/buildDayLog 等直接吃该实例。 */
+export function memoryOpsDaylogStorage() {
+  return memoryOpsBase()
 }
 
 function withPersonaLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {

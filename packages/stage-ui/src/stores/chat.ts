@@ -77,6 +77,7 @@ import { useContextObservabilityStore } from './devtools/context-observability'
 import { useFeatureFlagsStore } from './feature-flags'
 import { useIntimacyStore } from './intimacy'
 import { useMemoryStore } from './memory'
+import { useMemoryOpsAutoStore } from './memory-ops-auto'
 import { useAiriCardStore } from './modules/airi-card'
 import { useAutonomousArtistryStore } from './modules/artistry-autonomous'
 import { useConsciousnessStore } from './modules/consciousness'
@@ -335,6 +336,7 @@ export const useChatStore = defineStore('chat', () => {
   const memoryOpsEnabled = useMemoryOpsEnabled()
   const intimacyGatingEnabled = useIntimacyGatingEnabled()
   const intimacy = useIntimacyStore()
+  const memoryOpsAuto = useMemoryOpsAutoStore()
   // 档位子开关只在 memory-ops 总开关开时生效；两个都关时本文件行为逐字等于 slice-02 落地态。
   const intimacyGatingOn = computed(() => memoryOpsEnabled.value && intimacyGatingEnabled.value)
   // The leader makes the cards of tool calls for every window, so its synced action must exist in the leader even when
@@ -1863,7 +1865,11 @@ export const useChatStore = defineStore('chat', () => {
     if (intimacyGatingOn.value)
       await intimacy.countDay(personaOf(payload.sessionId))
     try {
-      return await executeSend(payload)
+      const result = await executeSend(payload)
+      // slice-05 固化驱动接缝：user 与 assistant 终稿落 daylog，「记一下」在驱动内即时固化。
+      // 双开关关时零触达；故障只 log，不牵连发送（对齐 countDay 口径）。
+      void memoryOpsAuto.ingestSend(personaOf(payload.sessionId), result.messages)
+      return result
     }
     catch (error) {
       appendSendError(payload.sessionId, error)

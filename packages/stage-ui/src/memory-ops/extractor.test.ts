@@ -63,10 +63,10 @@ describe('t21 候选解析与清洗', () => {
     expect(candidates[0]?.sourceTurnIds).toEqual(['t1'])
   })
 
-  it('createModelExtractor 在 generate 抛错时返回空候选，不炸固化', async () => {
+  it('createModelExtractor 透传 generate 异常，驱动层捕获后该日可次日重试', async () => {
     const extractor = createModelExtractor(POLICY, async () => {
       throw new Error('network down')
     })
-    await expect(extractor({ date: '2026-12-01', turns: [], candidates: [] })).resolves.toEqual([])
+    await expect(extractor({ date: '2026-12-01', turns: [], candidates: [] })).rejects.toThrow('network down')
   })
 })

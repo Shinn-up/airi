@@ -94,7 +94,7 @@ describe('t24 浏览器自动固化驱动', () => {
     await appendTurn(storage, 'xiaoyu', '2026-12-05', { id: 'c1', role: 'user', text: '用户对柿子好奇' })
     await driver.tick('xiaoyu')
     const store = await peek()
-    expect([...store.facts.values()].map(f => f.content).sort()).toEqual(['用户对蛋糕着迷', '用户对芒果过敏'])
+    expect(new Set([...store.facts.values()].map(f => f.content))).toEqual(new Set(['用户对蛋糕着迷', '用户对芒果过敏']))
     const daily = store.eventsOf('run_completed').filter((e) => {
       const source = (e.source as string | undefined) ?? 'daily'
       return source === 'daily'
@@ -113,6 +113,19 @@ describe('t24 浏览器自动固化驱动', () => {
     await appendTurn(storage, 'xiaoyu', '2026-12-01', { id: 'a1', role: 'user', text: '用户对芒果过敏' })
     await driver.tick('xiaoyu')
     expect(logs.length).toBeGreaterThan(0)
+    expect(await daylogDates(storage, 'xiaoyu')).toEqual(['2026-12-01'])
+  })
+
+  it('固化中途抛错时 tick 静默、不落 run_completed、daylog 保留待重试', async () => {
+    const extractor = () => {
+      throw new Error('model unavailable')
+    }
+    const { storage, logs, driver, peek } = makeDriver({ getExtractor: () => extractor })
+    await appendTurn(storage, 'xiaoyu', '2026-12-01', { id: 'a1', role: 'user', text: '用户对芒果过敏' })
+    await expect(driver.tick('xiaoyu')).resolves.toBeUndefined()
+    expect(logs.length).toBeGreaterThan(0)
+    const store = await peek()
+    expect(store.eventsOf('run_completed')).toHaveLength(0)
     expect(await daylogDates(storage, 'xiaoyu')).toEqual(['2026-12-01'])
   })
 
