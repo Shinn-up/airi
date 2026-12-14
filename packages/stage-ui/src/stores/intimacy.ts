@@ -1,5 +1,14 @@
+import type {} from 'pinia-plugin-synced'
+
 import type { IntimacyLevel } from '../memory-ops/gating'
 import type { LedgerEvent } from '../memory-ops/types'
+
+import { errorMessageFrom } from '@moeru/std'
+import { format } from 'date-fns'
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+
+import { memoryOpsStoreFor } from '../memory-ops/wiring'
 
 /** MemoryOpsStore 的结构子集：账本事件是唯一写路径（I3），store 状态只是投影 */
 export interface IntimacyLedger {
@@ -49,3 +58,57 @@ export async function changeLevel(ledger: IntimacyLedger, to: IntimacyLevel, sou
   const from = (changes.at(-1)?.to as IntimacyLevel | undefined) ?? 'L1'
   await ledger.event('intimacy_level_changed', { from, source, to })
 }
+
+/** eventsOf 每类内部已按账本顺序；两路合并后按 ts 排序，还原账本时间线供投影重建。 */
+function intimacyEvents(ledger: IntimacyLedger): LedgerEvent[] {
+  return [...ledger.eventsOf('day_counted'), ...ledger.eventsOf('intimacy_level_changed')].sort((a, b) => a.ts.localeCompare(b.ts))
+}
+
+/**
+ * 亲密度投影 store。权威事实是 memory-ops 账本事件（I3），此处状态只是可广播的投影。
+ * synced 缺席时（node 测试）选项惰性；写动作一律异步且由调用方 await。
+ */
+export const useIntimacyStore = defineStore('intimacy', () => {
+  const projections = ref<Record<string, IntimacyProjection>>({})
+
+  /** 从账本事件重建某 persona 的投影。账本未就绪时不动旧投影。 */
+  async function refresh(persona: string): Promise<void> {
+    const ledger = await memoryOpsStoreFor(persona)
+    if (ledger == null)
+      return
+    projections.value[persona] = projectIntimacy(intimacyEvents(ledger))
+  }
+
+  /** 用户主动发送计一天（本地日历日，同日重复零写入）。账本故障不牵连发送。 */
+  async function countDay(persona: string): Promise<boolean> {
+    try {
+      const ledger = await memoryOpsStoreFor(persona)
+      if (ledger == null)
+        return false
+      const counted = await recordDay(ledger, format(new Date(), 'yyyy-MM-dd'))
+      if (counted)
+        await refresh(persona)
+      return counted
+    }
+    catch (error) {
+      console.warn('[intimacy] Failed to count a chat day:', errorMessageFrom(error))
+      return false
+    }
+  }
+
+  /** 面板手动升降档：一次事件落账本（I3），投影即时重建。 */
+  async function setLevel(persona: string, to: IntimacyLevel): Promise<void> {
+    const ledger = await memoryOpsStoreFor(persona)
+    if (ledger == null)
+      return
+    await changeLevel(ledger, to, 'manual')
+    await refresh(persona)
+  }
+
+  return { projections, refresh, countDay, setLevel }
+}, {
+  synced: {
+    actions: ['countDay', 'setLevel'],
+    state: true,
+  },
+})

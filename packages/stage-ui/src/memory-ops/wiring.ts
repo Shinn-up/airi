@@ -86,3 +86,21 @@ export async function memoryOpsSearchFor(characterId: string, query: string): Pr
     throw new Error('个人记忆存储不可用')
   return search(store, query, new Date(), DEFAULT_HALF_LIFE_DAYS)
 }
+
+/**
+ * 账本共享实例缝：亲密度 store 与只读面板一律经这里取已装载的 MemoryOpsStore。
+ * 禁止另开第二个实例——双实例的内存账本会分叉。
+ */
+export async function memoryOpsStoreFor(characterId: string): Promise<MemoryOpsStore | undefined> {
+  ensureLoaded(characterId)
+  await loading.get(characterId)
+  return loaded.get(characterId)
+}
+
+/**
+ * 亲密度档位过滤与面板的子开关，默认关。
+ * 关时 chat.ts 的工具清单与发送路径逐字等于 slice-02 落地态。
+ */
+export function useIntimacyGatingEnabled() {
+  return useLocalStorageManualReset<boolean>('intimacy/gating-enabled', false)
+}
