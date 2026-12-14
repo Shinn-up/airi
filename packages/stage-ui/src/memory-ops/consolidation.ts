@@ -7,6 +7,13 @@ import { sweep } from './sweep'
 
 export type Extractor = (log: DayLog) => Candidate[]
 
+export type ConsolidateSource = 'daily' | 'explicit'
+
+export interface ConsolidateOptions {
+  source?: ConsolidateSource
+  turnId?: string
+}
+
 export interface ConsolidateResult {
   duplicate: boolean
   runId: string
@@ -17,38 +24,68 @@ export interface ConsolidateResult {
   archived: string[]
 }
 
+export const NEAR_DUP_THRESHOLD = 0.6
+
+/** 中文按字符 bigram 近似词集（不引分词依赖）；len<2 退化为整串单 token。 */
+export function contentBigrams(text: string): Set<string> {
+  const s = text.replace(/[^\p{L}\p{N}]/gu, '')
+  if (s.length < 2)
+    return s.length === 1 ? new Set([s]) : new Set()
+  const out = new Set<string>()
+  for (let i = 0; i < s.length - 1; i++)
+    out.add(s.slice(i, i + 2))
+  return out
+}
+
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  const union = new Set([...a, ...b])
+  if (union.size === 0)
+    return 0
+  let inter = 0
+  for (const t of a) {
+    if (b.has(t))
+      inter++
+  }
+  return inter / union.size
+}
+
 function findExisting(store: MemoryOpsStore, candidate: Candidate): Fact | undefined {
+  const candTokens = contentBigrams(candidate.content)
   for (const fact of [...store.facts.values(), ...store.cold.values()]) {
-    if (fact.category === candidate.category && fact.keywords.some(kw => candidate.keywords.includes(kw)))
+    if (fact.category === candidate.category && jaccard(contentBigrams(fact.content), candTokens) >= NEAR_DUP_THRESHOLD)
       return fact
   }
   return undefined
 }
 
-/** 幂等键 (date, characterId)：同一日重复触发只跑一次（P1-AC-01） */
+/** 幂等键 (date, characterId, source)：daily 每日一次；explicit 按 turnId（P1-AC-01 / ADR-001） */
 export async function consolidate(
   store: MemoryOpsStore,
   dayLog: DayLog,
   extractor: Extractor,
   policy: MemoryOpsPolicy,
+  opts: ConsolidateOptions = {},
 ): Promise<ConsolidateResult> {
+  const source = opts.source ?? 'daily'
+  const empty: Omit<ConsolidateResult, 'runId'> = { duplicate: true, accepted: [], merged: [], corrected: [], skipped: [], archived: [] }
   for (const e of store.eventsOf('run_completed')) {
-    if (e.date === dayLog.date && e.character_id === policy.characterId) {
-      return {
-        duplicate: true,
-        runId: String(e.run_id),
-        accepted: [],
-        merged: [],
-        corrected: [],
-        skipped: [],
-        archived: [],
-      }
-    }
+    if (e.date !== dayLog.date || e.character_id !== policy.characterId)
+      continue
+    const eventSource = (e.source as string | undefined) ?? 'daily'
+    if (eventSource !== source)
+      continue
+    if (source !== 'explicit' || e.turn_id === opts.turnId)
+      return { ...empty, runId: String(e.run_id) }
   }
 
   const now = store.now()
-  const runId = `run-${dayLog.date}-${policy.characterId}`
-  await store.event('run_started', { run_id: runId, date: dayLog.date, character_id: policy.characterId })
+  let runId = `run-${dayLog.date}-${policy.characterId}`
+  if (source === 'explicit')
+    runId = `${runId}-${opts.turnId}`
+  const runFields: Record<string, unknown> = { run_id: runId, date: dayLog.date, character_id: policy.characterId, source }
+  if (source === 'explicit')
+    runFields.turn_id = opts.turnId
+  await store.event('run_started', runFields)
 
   const accepted: string[] = []
   const merged: string[] = []
@@ -117,9 +154,7 @@ export async function consolidate(
 
   const archived = await sweep(store, policy.halfLifeDays, runId)
   await store.event('run_completed', {
-    run_id: runId,
-    date: dayLog.date,
-    character_id: policy.characterId,
+    ...runFields,
     accepted,
     merged,
     corrected,
