@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import type { LedgerEvent, MemoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
+
+import { errorMessageFrom } from '@moeru/std'
+import { memoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
+import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import { Alert, Button, Skeleton } from '@proj-airi/ui'
+import { storeToRefs } from 'pinia'
+import { onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+const { activeCardId } = storeToRefs(useAiriCardStore())
+
+type Status = 'loading' | 'ready' | 'unavailable' | 'error'
+
+const status = ref<Status>('loading')
+const snapshot = ref<MemoryOpsDebugSnapshot>()
+const errorMessage = ref('')
+
+async function load() {
+  status.value = 'loading'
+  errorMessage.value = ''
+  try {
+    const next = activeCardId.value === '' ? undefined : await memoryOpsDebugSnapshot(activeCardId.value)
+    snapshot.value = next
+    status.value = next == null ? 'unavailable' : 'ready'
+  }
+  catch (error) {
+    errorMessage.value = errorMessageFrom(error) ?? ''
+    status.value = 'error'
+  }
+}
+
+onMounted(load)
+watch(activeCardId, load)
+
+function formatTime(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
+}
+
+function eventDetail(event: LedgerEvent): string {
+  const rest = { ...event } as Record<string, unknown>
+  delete rest.ts
+  delete rest.type
+  const json = JSON.stringify(rest)
+  return json.length > 140 ? `${json.slice(0, 140)}…` : json
+}
+</script>
+
+<template>
+  <div :class="['flex flex-col', 'gap-4', 'pb-8']">
+    <Alert
+      v-if="status === 'error'"
+      tone="danger"
+      :title="t('settings.pages.modules.memory-ops.error')"
+    >
+      <p :class="['text-sm']">
+        {{ errorMessage }}
+      </p>
+      <Button size="sm" color="neutral" :label="t('settings.pages.modules.memory-ops.refresh')" @click="load" />
+    </Alert>
+
+    <template v-else>
+      <div :class="['flex items-center justify-between']">
+        <p :class="['text-sm text-neutral-500 dark:text-neutral-400']">
+          {{ t('settings.pages.modules.memory-ops.description') }}
+        </p>
+        <Button
+          size="sm"
+          color="neutral"
+          :label="t('settings.pages.modules.memory-ops.refresh')"
+          :loading="status === 'loading'"
+          @click="load"
+        />
+      </div>
+
+      <div v-if="status === 'unavailable'" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
+        {{ t('settings.pages.modules.memory-ops.unavailable') }}
+      </div>
+
+      <template v-else-if="status === 'ready' && snapshot != null">
+        <!-- 账本事件尾部 -->
+        <section :class="['flex flex-col gap-2']">
+          <h2 :class="['text-lg font-medium']">
+            {{ t('settings.pages.modules.memory-ops.events.title') }}
+          </h2>
+          <div v-if="snapshot.events.length === 0" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
+            {{ t('settings.pages.modules.memory-ops.events.empty') }}
+          </div>
+          <div v-else :class="['flex flex-col gap-1']">
+            <div
+              v-for="(event, index) in snapshot.events"
+              :key="`${event.ts}-${index}`"
+              :class="['rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800', 'flex flex-col gap-0.5']"
+            >
+              <div :class="['flex items-center gap-2']">
+                <span :class="['text-sm font-medium']">{{ event.type }}</span>
+                <span :class="['text-xs text-neutral-500 dark:text-neutral-400']">{{ formatTime(event.ts) }}</span>
+              </div>
+              <code v-if="eventDetail(event)" :class="['text-xs break-all text-neutral-500 dark:text-neutral-400']">{{ eventDetail(event) }}</code>
+            </div>
+          </div>
+        </section>
+
+        <!-- 热/冷事实 -->
+        <section :class="['flex flex-col gap-2']">
+          <h2 :class="['text-lg font-medium']">
+            {{ t('settings.pages.modules.memory-ops.facts.title') }}
+          </h2>
+          <div v-if="snapshot.facts.length === 0" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
+            {{ t('settings.pages.modules.memory-ops.facts.empty') }}
+          </div>
+          <div v-else :class="['flex flex-col gap-1']">
+            <div
+              v-for="fact in snapshot.facts"
+              :key="fact.factId"
+              :class="['rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800', 'flex flex-col gap-1']"
+            >
+              <div :class="['flex items-center gap-2']">
+                <span :class="['text-sm font-medium']">{{ fact.factId }}</span>
+                <span :class="['text-xs text-neutral-500 dark:text-neutral-400']">{{ fact.category }}</span>
+                <span
+                  :class="[
+                    'rounded-full px-2 py-0.5 text-xs',
+                    fact.tier === 'hot' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+                  ]"
+                >
+                  {{ fact.tier === 'hot' ? t('settings.pages.modules.memory-ops.facts.hot') : t('settings.pages.modules.memory-ops.facts.cold') }}
+                </span>
+              </div>
+              <p :class="['text-sm']">
+                {{ fact.content }}
+              </p>
+              <p :class="['text-xs text-neutral-500 dark:text-neutral-400']">
+                {{ t('settings.pages.modules.memory-ops.facts.strength', { strength: fact.strength.toFixed(2), effective: fact.effective.toFixed(2) }) }}
+                ·
+                {{ t('settings.pages.modules.memory-ops.facts.mentions', { count: fact.mentionCount }) }}
+                ·
+                {{ formatTime(fact.lastMentionedAt) }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 回避表 -->
+        <section :class="['flex flex-col gap-2']">
+          <h2 :class="['text-lg font-medium']">
+            {{ t('settings.pages.modules.memory-ops.avoidance.title') }}
+          </h2>
+          <div v-if="snapshot.avoidance.length === 0" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
+            {{ t('settings.pages.modules.memory-ops.avoidance.empty') }}
+          </div>
+          <div v-else :class="['flex flex-col gap-1']">
+            <div
+              v-for="entry in snapshot.avoidance"
+              :key="`${entry.topic}-${entry.createdAt}`"
+              :class="['rounded-lg bg-neutral-50 px-3 py-2 dark:bg-neutral-800', 'flex items-center gap-2']"
+            >
+              <span :class="['text-sm font-medium']">{{ entry.topic }}</span>
+              <span :class="['text-xs text-neutral-500 dark:text-neutral-400']">{{ formatTime(entry.createdAt) }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 当前注入块 -->
+        <section :class="['flex flex-col gap-2']">
+          <h2 :class="['text-lg font-medium']">
+            {{ t('settings.pages.modules.memory-ops.injection.title') }}
+          </h2>
+          <div v-if="snapshot.injectionBlock === ''" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
+            {{ t('settings.pages.modules.memory-ops.injection.empty') }}
+          </div>
+          <pre
+            v-else
+            :class="[
+              'rounded-xl bg-neutral-100 p-4 text-xs leading-relaxed',
+              'dark:bg-neutral-900 whitespace-pre-wrap break-words',
+              'font-mono',
+            ]"
+          >{{ snapshot.injectionBlock }}</pre>
+        </section>
+      </template>
+
+      <!-- 首载骨架：贴近就绪后的两行块布局，避免落位跳动 -->
+      <template v-else>
+        <Skeleton v-for="row in 6" :key="row" :class="['h-16 w-full rounded-xl']" />
+      </template>
+    </template>
+  </div>
+</template>
+
+<route lang="yaml">
+meta:
+  layout: settings
+  titleKey: settings.pages.modules.memory-ops.title
+  subtitleKey: settings.title
+  icon: i-solar:clipboard-list-bold-duotone
+  settingsEntry: false
+  stageTransition:
+    name: slide
+</route>

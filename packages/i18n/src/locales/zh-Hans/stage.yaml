@@ -30,6 +30,19 @@ no-character:
   creating: 正在创建…
   manage: 新建或导入
   failed: 角色没有创建成功，请重试。
+intimacy:
+  title: 亲密关系
+  level-name:
+    L1: 相识
+    L2: 好友
+    L3: 密友
+  days-count: 本级已相处 {days} 天，升档参考 {target} 天
+  permissions:
+    L1: 只读共享记忆，也能看到当前档位。
+    L2: 会主动提议计划，并记住你们聊过的内容。
+    L3: 还会写入私人记忆，并在后台执行任务。
+  change-level: 手动设档
+  debug: 打开记忆账本
 mobile-tools:
   sign-in: 登录 AIRI
   account-description: 账户与偏好

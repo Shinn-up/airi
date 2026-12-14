@@ -12,6 +12,8 @@ import { useVoiceHoldKey } from '@proj-airi/stage-ui/composables/voice-hold'
 import { useVoiceListening, useVoicePushToTalk } from '@proj-airi/stage-ui/composables/voice-input-mode'
 import { CLOUD_ANNOUNCEMENTS_FLAG } from '@proj-airi/stage-ui/libs/feature-flags'
 import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
+import { useIntimacyGatingOn } from '@proj-airi/stage-ui/stores/intimacy'
+import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useStartupResourcesStore } from '@proj-airi/stage-ui/stores/startup-resources'
 import { breakpointsTailwind, useBreakpoints, useMouse } from '@vueuse/core'
@@ -20,6 +22,8 @@ import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
+
+import IntimacyBadge from '../components/IntimacyBadge.vue'
 
 const paused = ref(false)
 const modelRenderState = ref<'pending' | 'loading' | 'mounted'>('pending')
@@ -88,6 +92,10 @@ const featureFlagsStore = useFeatureFlagsStore()
 const announcementsEnabled = computed(() => featureFlagsStore.isEnabled(CLOUD_ANNOUNCEMENTS_FLAG.key))
 /** The chat panel opens its list and the last chat of a picked character. See `useCharacterPick`. */
 const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('interactive-area')
+
+// Persona-memory UI stays hidden until both switches are on. See Settings > Modules, memory-ops.
+const intimacyGatingOn = useIntimacyGatingOn()
+const { activeCardId } = storeToRefs(useAiriCardStore())
 </script>
 
 <template>
@@ -123,6 +131,12 @@ const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('in
             ]"
           >
             <ViewControlSlider />
+          </div>
+          <div
+            v-if="intimacyGatingOn && activeCardId !== ''"
+            :class="['absolute right-3 top-3 z-15 hidden md:block']"
+          >
+            <IntimacyBadge :persona="activeCardId" />
           </div>
           <WidgetStage
             v-model:state="modelRenderState"

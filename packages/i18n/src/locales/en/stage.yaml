@@ -30,6 +30,19 @@ no-character:
   creating: Creating…
   manage: Create or import
   failed: Could not create the character. Try again.
+intimacy:
+  title: Relationship
+  level-name:
+    L1: Acquaintance
+    L2: Friend
+    L3: Confidant
+  days-count: '{days} of {target} days at this level'
+  permissions:
+    L1: Reads shared memory and this level.
+    L2: Also suggests plans and remembers what you talk about.
+    L3: Also writes private memory and runs background tasks.
+  change-level: Set level
+  debug: Open the memory ledger
 mobile-tools:
   sign-in: Sign in to AIRI
   account-description: Account and preferences

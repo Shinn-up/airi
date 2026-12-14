@@ -1230,6 +1230,28 @@ pages:
               注意：如果您的提供商不支持 verbose_json 结果处理，此设置将不会有任何效果。
             verbose-json-unsupported: >-
               如果您的提供商没有返回 verbose_json 结果。置信度阈值将不会影响转录。
+    memory-ops:
+      title: 记忆账本
+      description: 只读查看个人记忆的事件、事实与注入内容。
+      refresh: 刷新
+      unavailable: 还没有记忆数据。打开个人记忆开关、聊一轮后再刷新。
+      error: 记忆数据加载失败。
+      events:
+        title: 最近事件
+        empty: 尚未记录任何事件。
+      facts:
+        title: 事实
+        empty: 还没有存储事实。
+        hot: 活跃
+        cold: 沉睡
+        strength: 强度 {strength}，衰减后 {effective}
+        mentions: 被提及 {count} 次
+      avoidance:
+        title: 回避话题
+        empty: 没有需要回避的话题。
+      injection:
+        title: 当前注入块
+        empty: 本轮没有注入内容。
     memory-long-term:
       enable: 使用长期记忆
       enable-description: 角色会记住聊过的事。关掉后，它什么都不记得。

@@ -6,9 +6,12 @@ import type { LedgerEvent } from '../memory-ops/types'
 import { errorMessageFrom } from '@moeru/std'
 import { format } from 'date-fns'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import { memoryOpsStoreFor } from '../memory-ops/wiring'
+import { memoryOpsStoreFor, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
+
+// memory-ops 子路径不在包导出表里，UI 一律经 stores 门面取档位类型。
+export type { IntimacyLevel } from '../memory-ops/gating'
 
 /** MemoryOpsStore 的结构子集：账本事件是唯一写路径（I3），store 状态只是投影 */
 export interface IntimacyLedger {
@@ -62,6 +65,16 @@ export async function changeLevel(ledger: IntimacyLedger, to: IntimacyLevel, sou
 /** eventsOf 每类内部已按账本顺序；两路合并后按 ts 排序，还原账本时间线供投影重建。 */
 function intimacyEvents(ledger: IntimacyLedger): LedgerEvent[] {
   return [...ledger.eventsOf('day_counted'), ...ledger.eventsOf('intimacy_level_changed')].sort((a, b) => a.ts.localeCompare(b.ts))
+}
+
+/** PRD 示例阈值：每档升一级所需天数；真实标定留待 P2（面板占位）。 */
+export const LEVEL_TARGET_DAYS = 7
+
+/** 总开关 ∧ 档位子开关：关时徽章不渲染、发送不计天、工具清单不做档位过滤。 */
+export function useIntimacyGatingOn() {
+  const memoryOpsEnabled = useMemoryOpsEnabled()
+  const gatingEnabled = useIntimacyGatingEnabled()
+  return computed(() => memoryOpsEnabled.value && gatingEnabled.value)
 }
 
 /**
