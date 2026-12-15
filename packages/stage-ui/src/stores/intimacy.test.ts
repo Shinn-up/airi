@@ -137,7 +137,7 @@ describe('useIntimacyStore', () => {
     await expect(store.countDay('default')).resolves.toBe(false)
     expect(hoisted.events.filter(event => event.type === 'day_counted')).toHaveLength(1)
     expect(hoisted.events[0].date).toBe(format(new Date(), 'yyyy-MM-dd'))
-    expect(store.projections.default).toEqual({ days: 1, level: 'L1' })
+    expect(store.projections.default).toEqual({ days: 1, level: 'L1', pending: null, shares: 0 })
   })
 
   it('t14 setLevel 落 from/to/manual 事件且投影即时生效（AC-16 的 store 半句）', async () => {
@@ -158,7 +158,7 @@ describe('useIntimacyStore', () => {
     const store = useIntimacyStore()
     await store.refresh('default')
     await store.refresh('default')
-    expect(store.projections.default).toEqual({ days: 1, level: 'L2' })
+    expect(store.projections.default).toEqual({ days: 1, level: 'L2', pending: null, shares: 0 })
     expect(hoisted.events).toHaveLength(2)
   })
 
@@ -183,5 +183,62 @@ describe('useIntimacyStore', () => {
     hoisted.state.available = false
     const store = useIntimacyStore()
     await expect(store.countDay('default')).resolves.toBe(false)
+  })
+})
+
+// t13（slice-06）：私事计数、pending 产消与双重确认的 store 门面。
+describe('useIntimacyStore 双重确认（t13）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    hoisted.events.length = 0
+    hoisted.state.available = true
+  })
+
+  it('countShare 落账本且同 turnId 幂等，投影即时反映', async () => {
+    const store = useIntimacyStore()
+    await expect(store.countShare('default', 'u1')).resolves.toBe(true)
+    await expect(store.countShare('default', 'u1')).resolves.toBe(false)
+    expect(hoisted.events.filter(event => event.type === 'private_share_counted')).toHaveLength(1)
+    expect(store.projections.default.shares).toBe(1)
+  })
+
+  it('私事达阈值自动产 pending，确认前等级不变（AC-06）', async () => {
+    const store = useIntimacyStore()
+    await store.countShare('default', 'u1')
+    await store.countShare('default', 'u2')
+    expect(store.projections.default.pending).toBeNull()
+    await store.countShare('default', 'u3')
+    expect(store.projections.default.pending).toMatchObject({ to: 'L2' })
+    expect(store.projections.default.level).toBe('L1')
+  })
+
+  it('confirmLevel 落 confirmed 等级事件并清 pending', async () => {
+    const store = useIntimacyStore()
+    for (const turnId of ['u1', 'u2', 'u3'])
+      await store.countShare('default', turnId)
+    await store.confirmLevel('default')
+    const [entry] = hoisted.events.filter(event => event.type === 'intimacy_level_changed')
+    expect(entry).toMatchObject({ from: 'L1', source: 'confirmed', to: 'L2' })
+    expect(store.projections.default.level).toBe('L2')
+    expect(store.projections.default.pending).toBeNull()
+    // 重复确认幂等（AC-06 确认后无第二事件）
+    await store.confirmLevel('default')
+    expect(hoisted.events.filter(event => event.type === 'intimacy_level_changed')).toHaveLength(1)
+  })
+
+  it('dismissPending 驳回后等级不动、pending 清除', async () => {
+    const store = useIntimacyStore()
+    for (const turnId of ['u1', 'u2', 'u3'])
+      await store.countShare('default', turnId)
+    await store.dismissPending('default')
+    expect(store.projections.default.level).toBe('L1')
+    expect(store.projections.default.pending).toBeNull()
+    expect(hoisted.events.some(event => event.type === 'intimacy_level_changed')).toBe(false)
+  })
+
+  it('账本不可用时 countShare 返回 false 且不抛（background send 不受牵连）', async () => {
+    hoisted.state.available = false
+    const store = useIntimacyStore()
+    await expect(store.countShare('default', 'u1')).resolves.toBe(false)
   })
 })
