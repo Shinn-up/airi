@@ -43,8 +43,13 @@ export function buildMemoryOpsBlock(
     return `\n\n## 个人记忆\n记忆检索失败：${reason}。检索失败时不要假装记得任何事实。`
   }
 
-  if (hits.length === 0)
-    return '\n\n## 个人记忆\n暂无命中。没有依据时不要声称记得对方的事。'
+  const offerLines = source.offerLines?.(now) ?? []
+  if (hits.length === 0) {
+    const placeholder = '\n\n## 个人记忆\n暂无命中。没有依据时不要声称记得对方的事。'
+    if (offerLines.length === 0)
+      return placeholder
+    return `${placeholder}\n## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）\n${offerLines.join('\n')}`
+  }
 
   const lines = [
     '\n\n## 个人记忆（可引用，引用时保留 fact_id 便于追溯）',
@@ -54,7 +59,6 @@ export function buildMemoryOpsBlock(
   if (proactiveLines.length > 0)
     lines.push('## 可主动提起', ...proactiveLines)
 
-  const offerLines = source.offerLines?.(now) ?? []
   if (offerLines.length > 0)
     lines.push('## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）', ...offerLines)
 

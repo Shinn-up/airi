@@ -57,6 +57,14 @@ describe('buildMemoryOpsBlock', () => {
     expect(block).not.toContain('fact_id=')
   })
 
+  it('t13 无召回命中但有未决 offer 时占位行后仍拼可提议段（冒烟发现的短路）', () => {
+    const source = { ...sourceOf([]), offerLines: () => ['- recipe=birthday-reminder（因birthday命中，可自然提出帮忙）'] }
+    const block = buildMemoryOpsBlock(source, now, { enabled: true, kind: 'turn' })
+    expect(block).toContain('暂无命中')
+    expect(block).toContain('可提议帮忙')
+    expect(block).toContain('recipe=birthday-reminder')
+  })
+
   it('t16 回避话题仍可引用但不进可主动提起段（AC-12 程序侧）', () => {
     const source = sourceOf([
       hit({ factId: 'F02', content: '前公司旧事', avoided: true }),
