@@ -42,6 +42,9 @@ intimacy:
     L2: Also suggests plans and remembers what you talk about.
     L3: Also writes private memory and runs background tasks.
   change-level: Set level
+  pending-title: Ready for the next level
+  pending-confirm: Move to “{to}”
+  pending-dismiss: Not now
   debug: Open the memory ledger
 mobile-tools:
   sign-in: Sign in to AIRI

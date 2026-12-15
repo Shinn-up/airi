@@ -11,8 +11,11 @@ import { useTextGeneration } from '../composables/text-generation'
 import { createMemoryOpsDriver } from '../memory-ops/auto'
 import { buildDayLog, daylogDates } from '../memory-ops/daylog'
 import { createModelExtractor } from '../memory-ops/extractor'
+import { intimacyProjection } from '../memory-ops/intimacy-ops'
+import { buildOfferTable, scanOffer } from '../memory-ops/offer'
 import { policyFromOps } from '../memory-ops/policy'
-import { memoryOpsDaylogStorage, memoryOpsStoreFor, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
+import { proactiveFacts } from '../memory-ops/recall'
+import { DEFAULT_HALF_LIFE_DAYS, memoryOpsDaylogStorage, memoryOpsStoreFor, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
 import { useAiriCardStore } from './modules/airi-card'
 import { useConsciousnessStore } from './modules/consciousness'
 
@@ -86,10 +89,34 @@ export const useMemoryOpsAutoStore = defineStore('memory-ops-auto', () => {
         if (!text || typeof item.id !== 'string' || item.id === '')
           continue
         await driver.onTurn(persona, date, { id: item.id, role: item.role, text })
+        // t12（ADR-005）：用户轮过 offer 扫描闸，命中只落账本事件；措辞归注入块与模型。
+        if (item.role === 'user')
+          await scanOffers(persona, text)
       }
     }
     catch (error) {
       console.warn('memory-ops: daylog ingest failed', error)
+    }
+  }
+
+  /** recipes 是角色卡 ops 的演示期扩展位（unknown[]）：无表或坏表零开销跳过。 */
+  async function scanOffers(persona: string, userText: string): Promise<void> {
+    try {
+      const airi = cards.cards.get(persona)?.extensions?.airi as { ops?: { recipes?: unknown } } | undefined
+      const recipes = airi?.ops?.recipes
+      if (!Array.isArray(recipes) || recipes.length === 0)
+        return
+      const table = buildOfferTable(recipes)
+      const store = await memoryOpsStoreFor(persona)
+      if (store == null)
+        return
+      const now = new Date()
+      const level = intimacyProjection(store, now).level
+      const factCategories = [...new Set(proactiveFacts(store, now, DEFAULT_HALF_LIFE_DAYS).map(hit => hit.category))]
+      await scanOffer(store, level, userText, factCategories, table, topic => store.avoidance.some(entry => topic.includes(entry.topic) || entry.topic.includes(topic)), now)
+    }
+    catch (error) {
+      console.warn('memory-ops: offer scan failed', error)
     }
   }
 

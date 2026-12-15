@@ -21,6 +21,7 @@ const levels: IntimacyLevel[] = ['L1', 'L2', 'L3']
 const projection = computed(() => intimacy.projections[props.persona])
 const level = computed<IntimacyLevel>(() => projection.value?.level ?? 'L1')
 const days = computed(() => projection.value?.days ?? 0)
+const pending = computed(() => projection.value?.pending ?? null)
 const progress = computed(() => Math.min(100, Math.round((days.value / LEVEL_TARGET_DAYS) * 100)))
 
 onMounted(() => void intimacy.refresh(props.persona))
@@ -50,6 +51,7 @@ async function pick(to: IntimacyLevel) {
       >
         {{ t(`stage.intimacy.level-name.${level}`) }}
         <span :class="['ml-1.5 text-neutral-500 dark:text-neutral-400']">{{ days }}</span>
+        <span v-if="pending" :class="['ml-1.5 h-1.5 w-1.5 rounded-full', 'bg-primary-500']" :aria-label="t('stage.intimacy.pending-title')" />
       </Button>
     </PopoverTrigger>
     <PopoverPortal>
@@ -77,6 +79,17 @@ async function pick(to: IntimacyLevel) {
           <p :class="['rounded-lg bg-neutral-200/60 px-3 py-2 text-sm dark:bg-neutral-900/60']">
             {{ t(`stage.intimacy.permissions.${level}`) }}
           </p>
+          <div v-if="pending" :class="['flex flex-col gap-2 rounded-lg bg-primary-100/70 px-3 py-2 dark:bg-primary-900/40']">
+            <span :class="['text-sm']">{{ t('stage.intimacy.pending-title') }}</span>
+            <div :class="['flex gap-1']">
+              <Button size="sm" color="neutral" variant="primary" @click="void intimacy.confirmLevel(persona)">
+                {{ t('stage.intimacy.pending-confirm', { to: t(`stage.intimacy.level-name.${pending.to}`) }) }}
+              </Button>
+              <Button size="sm" color="neutral" variant="secondary" @click="void intimacy.dismissPending(persona)">
+                {{ t('stage.intimacy.pending-dismiss') }}
+              </Button>
+            </div>
+          </div>
           <div :class="['flex flex-col gap-1.5']">
             <span :class="['text-xs text-neutral-500 dark:text-neutral-400']">{{ t('stage.intimacy.change-level') }}</span>
             <div :class="['flex gap-1']">

@@ -42,6 +42,9 @@ intimacy:
     L2: 会主动提议计划，并记住你们聊过的内容。
     L3: 还会写入私人记忆，并在后台执行任务。
   change-level: 手动设档
+  pending-title: 相处已达升档条件
+  pending-confirm: 确认升到「{to}」
+  pending-dismiss: 暂不升档
   debug: 打开记忆账本
 mobile-tools:
   sign-in: 登录 AIRI

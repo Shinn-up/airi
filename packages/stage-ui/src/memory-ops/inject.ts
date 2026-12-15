@@ -9,6 +9,8 @@ import { errorMessageFrom } from '@moeru/std'
 export interface MemoryOpsSource {
   recallHits: (now: Date) => RecallHit[]
   proactiveHits: (now: Date) => RecallHit[]
+  /** t12（slice-06）：本轮可提议的 offer 行；缺省不渲染该段。 */
+  offerLines?: (now: Date) => string[]
 }
 
 /** turn 走注入；replay 只读历史消息，不得再触管线（P1-AC-11） */
@@ -51,6 +53,10 @@ export function buildMemoryOpsBlock(
   const proactiveLines = proactive.filter(hit => !hit.avoided).map(hitLine)
   if (proactiveLines.length > 0)
     lines.push('## 可主动提起', ...proactiveLines)
+
+  const offerLines = source.offerLines?.(now) ?? []
+  if (offerLines.length > 0)
+    lines.push('## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）', ...offerLines)
 
   return lines.join('\n')
 }

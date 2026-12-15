@@ -5,6 +5,7 @@ import type { RecallHit } from './types'
 import indexedDbDriver from 'unstorage/drivers/indexedb'
 
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
+import { subDays } from 'date-fns'
 import { createStorage, prefixStorage } from 'unstorage'
 
 import { buildMemoryOpsBlock } from './inject'
@@ -77,6 +78,16 @@ function sourceOf(store: MemoryOpsStore): MemoryOpsSource {
   return {
     recallHits: now => recall(store, now, DEFAULT_HALF_LIFE_DAYS),
     proactiveHits: now => proactiveFacts(store, now, DEFAULT_HALF_LIFE_DAYS),
+    // t12：近 24h 未被接/拒的 offer 事件进注入块，模型据此措辞；提议≠执行（ADR-005）。
+    offerLines: (now) => {
+      const resolved = new Set([...store.eventsOf('offer_accepted'), ...store.eventsOf('offer_rejected')]
+        .map(event => event.recipe_id as string))
+      const floor = subDays(now, 1).toISOString()
+      return store.eventsOf('offer')
+        .filter(event => event.ts > floor && !resolved.has(event.recipe_id as string))
+        .slice(-2)
+        .map(event => `- recipe=${event.recipe_id}（因${event.trigger_key}命中，可自然提出帮忙）`)
+    },
   }
 }
 
