@@ -1,6 +1,7 @@
 import type { MemoryOpsDriver } from '../memory-ops/auto'
 import type { Extractor } from '../memory-ops/consolidation'
 import type { MemoryOpsPolicy } from '../memory-ops/types'
+import type { VoiceTurnKind } from '../memory-ops/voice-fill'
 import type { ChatHistoryItem } from '../types/chat'
 
 import { format } from 'date-fns'
@@ -15,6 +16,7 @@ import { intimacyProjection } from '../memory-ops/intimacy-ops'
 import { buildOfferTable, scanOffer } from '../memory-ops/offer'
 import { policyFromOps } from '../memory-ops/policy'
 import { proactiveFacts } from '../memory-ops/recall'
+import { pickFill } from '../memory-ops/voice-fill'
 import { DEFAULT_HALF_LIFE_DAYS, memoryOpsDaylogStorage, memoryOpsStoreFor, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
 import { useAiriCardStore } from './modules/airi-card'
 import { useConsciousnessStore } from './modules/consciousness'
@@ -120,6 +122,19 @@ export const useMemoryOpsAutoStore = defineStore('memory-ops-auto', () => {
     }
   }
 
+  /** t25（US-10/AC-11）：语音轮工具调用时的人设填充；background 恒 null。轮转游标=账本长度。 */
+  async function voiceFill(persona: string, turnKind: VoiceTurnKind, toolCalled: boolean): Promise<string | null> {
+    try {
+      const airi = cards.cards.get(persona)?.extensions?.airi as { ops?: Record<string, unknown> } | undefined
+      const store = await memoryOpsStoreFor(persona)
+      return pickFill(airi?.ops, turnKind, toolCalled, store?.ledger.length ?? 0)
+    }
+    catch (error) {
+      console.warn('memory-ops: voice fill failed', error)
+      return null
+    }
+  }
+
   async function tick(persona: string): Promise<void> {
     await driverFor(persona)?.tick(persona)
   }
@@ -136,7 +151,7 @@ export const useMemoryOpsAutoStore = defineStore('memory-ops-auto', () => {
     return out
   }
 
-  return { autoOn, ingestSend, tick, daylogSummary }
+  return { autoOn, ingestSend, voiceFill, tick, daylogSummary }
 })
 
 /**

@@ -1759,6 +1759,8 @@ export const useChatStore = defineStore('chat', () => {
       resolveStep,
       signal,
       model: modelId,
+      // t25（US-10）：语音 turn 收步数上界，控语音时延；文字 turn 走上游默认。
+      maxSteps: voice ? 3 : undefined,
       chatProvider,
       messageId: payload.messageId,
       attachments: await storeChatAttachments(payload.attachments, payload.sessionId),
