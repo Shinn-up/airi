@@ -3,10 +3,10 @@ import type { DaylogSummaryEntry } from '@proj-airi/stage-ui/stores/memory-ops-a
 import type { LedgerEvent, MemoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 
 import { errorMessageFrom } from '@moeru/std'
-import { useMemoryOpsAutoStore } from '@proj-airi/stage-ui/stores/memory-ops-auto'
+import { useMemoryOpsAutoStore, useMemoryOpsServerUrl } from '@proj-airi/stage-ui/stores/memory-ops-auto'
 import { memoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { Alert, Button, Skeleton } from '@proj-airi/ui'
+import { Alert, Button, Input, Skeleton } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const { activeCardId } = storeToRefs(useAiriCardStore())
 const auto = useMemoryOpsAutoStore()
+const serverUrl = useMemoryOpsServerUrl()
 
 type Status = 'loading' | 'ready' | 'unavailable' | 'error'
 
@@ -105,6 +106,23 @@ function eventDetail(event: LedgerEvent): string {
           />
         </div>
       </div>
+
+      <!-- 记忆服务地址：留空=纯本地；配了先问 airi-runner，失败静默回退本地（slice-10） -->
+      <section :class="['flex flex-col gap-1']">
+        <label :class="['text-sm font-medium']" for="memory-ops-server-url">
+          {{ t('settings.pages.modules.memory-ops.server-url.label') }}
+        </label>
+        <Input
+          id="memory-ops-server-url"
+          v-model="serverUrl"
+          type="url"
+          size="sm"
+          :placeholder="t('settings.pages.modules.memory-ops.server-url.placeholder')"
+        />
+        <p :class="['text-xs text-neutral-500 dark:text-neutral-400']">
+          {{ t('settings.pages.modules.memory-ops.server-url.hint') }}
+        </p>
+      </section>
 
       <div v-if="status === 'unavailable'" :class="['rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900']">
         {{ t('settings.pages.modules.memory-ops.unavailable') }}

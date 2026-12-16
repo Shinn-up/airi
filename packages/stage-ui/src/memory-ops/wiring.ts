@@ -10,6 +10,7 @@ import { createStorage, prefixStorage } from 'unstorage'
 
 import { buildMemoryOpsBlock } from './inject'
 import { proactiveFacts, recall, search } from './recall'
+import { remoteFirstSearch } from './remote-search'
 import { MemoryOpsStore as MemoryOpsStoreClass } from './store'
 
 /** P1 口径的缺省半衰期（天）。角色卡带 memory_policy 时由后续切片覆盖。 */
@@ -108,6 +109,30 @@ export async function memoryOpsSearchFor(characterId: string, query: string): Pr
   if (store == null)
     throw new Error('个人记忆存储不可用')
   return search(store, query, new Date(), DEFAULT_HALF_LIFE_DAYS)
+}
+
+/** 记忆服务地址（slice-10）：空串=纯本地；配了先问服务端，失败静默回退本地。 */
+export const MEMORY_OPS_SERVER_URL_KEY = 'memory-ops/server-url'
+
+export function useMemoryOpsServerUrl() {
+  return useLocalStorageManualReset<string>(MEMORY_OPS_SERVER_URL_KEY, '')
+}
+
+function readMemoryOpsServerUrl(): string {
+  if (typeof localStorage === 'undefined')
+    return ''
+  return localStorage.getItem(MEMORY_OPS_SERVER_URL_KEY) ?? ''
+}
+
+/** 服务端优先的 search 缝：URL 未配直接本地；远程失败回退 memoryOpsSearchFor。 */
+export async function memoryOpsSearchRemoteFirst(characterId: string, query: string, signal?: AbortSignal): Promise<RecallHit[]> {
+  return remoteFirstSearch({
+    baseUrl: readMemoryOpsServerUrl(),
+    persona: characterId,
+    query,
+    signal,
+    local: () => memoryOpsSearchFor(characterId, query),
+  })
 }
 
 /**

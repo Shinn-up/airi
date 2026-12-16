@@ -44,7 +44,7 @@ import {
 } from '../libs/product-signals/headers'
 import { fitRequestSize } from '../libs/request-size-budget'
 import { filterByTier } from '../memory-ops/gating'
-import { memoryOpsBlockFor, memoryOpsSearchFor, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
+import { memoryOpsBlockFor, memoryOpsSearchRemoteFirst, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
 import { getSpeechBusContext, voiceGenerationEnded } from '../services/speech/bus'
 import { projectApprovalHistory } from '../tools/approval-projection'
 import { ASK_QUESTIONS_TOOL_NAME, askQuestionsContent, composeAskQuestionsPrompt, createAskQuestionsTool } from '../tools/ask-questions'
@@ -773,7 +773,7 @@ export const useChatStore = defineStore('chat', () => {
     const collectRunTools = async () => [
       ...(typeof tools === 'function' ? await tools() ?? [] : tools ?? []),
       ...memory.enabled ? await createMemoryTools({ read: id => memory.read(id, persona), write: entry => memory.write(entry, persona), forget: id => memory.forget(id, persona) }) : [],
-      ...memoryOpsEnabled.value ? await createPersonalMemoryTools({ search: query => memoryOpsSearchFor(persona, query) }, { enabled: true }) : [],
+      ...memoryOpsEnabled.value ? await createPersonalMemoryTools({ search: (query, opts) => memoryOpsSearchRemoteFirst(persona, query, opts?.signal) }, { enabled: true }) : [],
     ]
     // 档位过滤在装配缝内逐步重取：手动升降档后的下一步清单即收缩或扩张（AC-16）。
     const sourceTools = async () => {

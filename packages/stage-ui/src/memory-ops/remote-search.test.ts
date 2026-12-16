@@ -1,3 +1,4 @@
+import type { RemoteFetch } from './remote-search'
 import type { RecallHit } from './types'
 
 import { describe, expect, it, vi } from 'vitest'
@@ -21,7 +22,7 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-function fakeFetch(impl: () => Promise<Response>) {
+function fakeFetch(impl: RemoteFetch) {
   return vi.fn(impl)
 }
 

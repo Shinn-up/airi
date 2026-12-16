@@ -154,6 +154,9 @@ export const useMemoryOpsAutoStore = defineStore('memory-ops-auto', () => {
   return { autoOn, ingestSend, voiceFill, tick, daylogSummary }
 })
 
+// memory-ops 子路径不在包导出表里，UI 经 stores 门面取设置钩子（同 intimacy 门面先例）。
+export { MEMORY_OPS_SERVER_URL_KEY, useMemoryOpsServerUrl } from '../memory-ops/wiring'
+
 /**
  * 会话级宿主（聊天页）挂载自动固化调度：首查 + 5 分钟 tick + 回前台补查。
  * 双开关或 activeCardId 变化时重挂。
