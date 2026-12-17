@@ -11,6 +11,8 @@ export interface MemoryOpsSource {
   proactiveHits: (now: Date) => RecallHit[]
   /** t12（slice-06）：本轮可提议的 offer 行；缺省不渲染该段。 */
   offerLines?: (now: Date) => string[]
+  /** t38（slice-11）：对话护栏指令行；缺省不渲染该段。 */
+  guardLines?: (now: Date) => string[]
 }
 
 /** turn 走注入；replay 只读历史消息，不得再触管线（P1-AC-11） */
@@ -44,11 +46,18 @@ export function buildMemoryOpsBlock(
   }
 
   const offerLines = source.offerLines?.(now) ?? []
+  const guardLines = source.guardLines?.(now) ?? []
+  const tail: string[] = []
+  if (offerLines.length > 0)
+    tail.push('## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）', ...offerLines)
+  if (guardLines.length > 0)
+    tail.push('## 对话护栏（本轮回复须遵守）', ...guardLines)
+
   if (hits.length === 0) {
     const placeholder = '\n\n## 个人记忆\n暂无命中。没有依据时不要声称记得对方的事。'
-    if (offerLines.length === 0)
+    if (tail.length === 0)
       return placeholder
-    return `${placeholder}\n## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）\n${offerLines.join('\n')}`
+    return `${placeholder}\n${tail.join('\n')}`
   }
 
   const lines = [
@@ -59,8 +68,7 @@ export function buildMemoryOpsBlock(
   if (proactiveLines.length > 0)
     lines.push('## 可主动提起', ...proactiveLines)
 
-  if (offerLines.length > 0)
-    lines.push('## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）', ...offerLines)
+  lines.push(...tail)
 
   return lines.join('\n')
 }

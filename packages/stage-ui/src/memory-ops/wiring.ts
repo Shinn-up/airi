@@ -8,6 +8,8 @@ import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { subDays } from 'date-fns'
 import { createStorage, prefixStorage } from 'unstorage'
 
+import { buildDayLog, daylogDates } from './daylog'
+import { guardLines } from './dialogue-guard'
 import { buildMemoryOpsBlock } from './inject'
 import { proactiveFacts, recall, search } from './recall'
 import { remoteFirstSearch } from './remote-search'
@@ -51,6 +53,21 @@ function withPersonaLock<T>(characterId: string, fn: () => Promise<T>): Promise<
 
 const loaded = new Map<string, MemoryOpsStore>()
 const loading = new Map<string, Promise<void>>()
+/** t38：近 N 日 daylog turns 缓存，供同步注入块读护栏信号；首轮可能空。 */
+const recentTurns = new Map<string, { role: string, text: string }[]>()
+const RECENT_DAYLOG_DAYS = 3
+
+async function loadRecentTurns(characterId: string): Promise<{ role: string, text: string }[]> {
+  const storage = memoryOpsBase()
+  const dates = (await daylogDates(storage, characterId)).slice(-RECENT_DAYLOG_DAYS)
+  const turns: { role: string, text: string }[] = []
+  for (const date of dates) {
+    const log = await buildDayLog(storage, characterId, date)
+    if (log != null)
+      turns.push(...log.turns)
+  }
+  return turns
+}
 
 async function openStore(characterId: string): Promise<MemoryOpsStore | undefined> {
   try {
@@ -60,6 +77,7 @@ async function openStore(characterId: string): Promise<MemoryOpsStore | undefine
       withLock: fn => withPersonaLock(characterId, fn),
     })
     loaded.set(characterId, store)
+    recentTurns.set(characterId, await loadRecentTurns(characterId))
     return store
   }
   finally {
@@ -75,7 +93,7 @@ function ensureLoaded(characterId: string): void {
   loading.set(characterId, openStore(characterId).then(() => {}, () => {}))
 }
 
-function sourceOf(store: MemoryOpsStore): MemoryOpsSource {
+function sourceOf(store: MemoryOpsStore, characterId: string): MemoryOpsSource {
   return {
     recallHits: now => recall(store, now, DEFAULT_HALF_LIFE_DAYS),
     proactiveHits: now => proactiveFacts(store, now, DEFAULT_HALF_LIFE_DAYS),
@@ -89,6 +107,14 @@ function sourceOf(store: MemoryOpsStore): MemoryOpsSource {
         .slice(-2)
         .map(event => `- recipe=${event.recipe_id}（因${event.trigger_key}命中，可自然提出帮忙）`)
     },
+    // t38：护栏信号来自近 N 日 daylog turns 缓存；只 shaping 下一轮 prompt。
+    guardLines: () => {
+      const turns = recentTurns.get(characterId) ?? []
+      return guardLines(
+        turns.filter(turn => turn.role === 'assistant').map(turn => turn.text),
+        turns.filter(turn => turn.role === 'user').map(turn => turn.text),
+      )
+    },
   }
 }
 
@@ -98,7 +124,7 @@ export function memoryOpsBlockFor(characterId: string, kind: TurnKind = 'turn'):
   const store = loaded.get(characterId)
   if (store == null)
     return ''
-  return buildMemoryOpsBlock(sourceOf(store), new Date(), { enabled: true, kind })
+  return buildMemoryOpsBlock(sourceOf(store, characterId), new Date(), { enabled: true, kind })
 }
 
 /** search 工具的数据缝：等待装载完成后走 memory-ops 的 search（热+冷，含 tier）。 */

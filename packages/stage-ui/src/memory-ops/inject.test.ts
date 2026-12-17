@@ -90,4 +90,24 @@ describe('buildMemoryOpsBlock', () => {
     expect(block).toContain('记忆检索失败：storage down')
     expect(block).not.toContain('fact_id=')
   })
+
+  it('t38 护栏段空命中仍拼、有命中追加；无护栏不渲染', () => {
+    const guarded: MemoryOpsSource = {
+      recallHits: () => [],
+      proactiveHits: () => [],
+      guardLines: () => ['本轮不要反问，直接给回应或陈述。'],
+    }
+    const empty = buildMemoryOpsBlock(guarded, now, { enabled: true, kind: 'turn' })
+    expect(empty).toContain('暂无命中')
+    expect(empty).toContain('## 对话护栏')
+    expect(empty).toContain('本轮不要反问')
+
+    const withHits: MemoryOpsSource = { ...guarded, recallHits: () => [hit({ factId: 'F01' })] }
+    const full = buildMemoryOpsBlock(withHits, now, { enabled: true, kind: 'turn' })
+    expect(full).toContain('fact_id=F01')
+    expect(full).toContain('## 对话护栏')
+
+    const plain: MemoryOpsSource = { recallHits: () => [], proactiveHits: () => [] }
+    expect(buildMemoryOpsBlock(plain, now, { enabled: true, kind: 'turn' })).not.toContain('对话护栏')
+  })
 })
