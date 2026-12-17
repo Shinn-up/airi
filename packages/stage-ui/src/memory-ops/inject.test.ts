@@ -110,4 +110,17 @@ describe('buildMemoryOpsBlock', () => {
     const plain: MemoryOpsSource = { recallHits: () => [], proactiveHits: () => [] }
     expect(buildMemoryOpsBlock(plain, now, { enabled: true, kind: 'turn' })).not.toContain('对话护栏')
   })
+
+  it('t40 画像段空命中仍拼；无画像不渲染', () => {
+    const withProfile: MemoryOpsSource = {
+      recallHits: () => [],
+      proactiveHits: () => [],
+      profileLines: () => ['- 饮食禁忌：用户对芒果过敏（F01）'],
+    }
+    const empty = buildMemoryOpsBlock(withProfile, now, { enabled: true, kind: 'turn' })
+    expect(empty).toContain('## 用户画像')
+    expect(empty).toContain('饮食禁忌')
+    const plain: MemoryOpsSource = { recallHits: () => [], proactiveHits: () => [] }
+    expect(buildMemoryOpsBlock(plain, now, { enabled: true, kind: 'turn' })).not.toContain('用户画像')
+  })
 })

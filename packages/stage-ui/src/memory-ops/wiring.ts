@@ -10,7 +10,10 @@ import { createStorage, prefixStorage } from 'unstorage'
 
 import { buildDayLog, daylogDates } from './daylog'
 import { guardLines } from './dialogue-guard'
+import { milestoneLine } from './growth'
 import { buildMemoryOpsBlock } from './inject'
+import { intimacyProjection } from './intimacy-ops'
+import { deriveProfile, profileLines } from './profile'
 import { proactiveFacts, recall, search } from './recall'
 import { remoteFirstSearch } from './remote-search'
 import { MemoryOpsStore as MemoryOpsStoreClass } from './store'
@@ -114,6 +117,21 @@ function sourceOf(store: MemoryOpsStore, characterId: string): MemoryOpsSource {
         turns.filter(turn => turn.role === 'assistant').map(turn => turn.text),
         turns.filter(turn => turn.role === 'user').map(turn => turn.text),
       )
+    },
+    // t40：用户画像=账本事实再组织 + 回避 + 关系状态；t41 里程碑当轮提示。
+    profileLines: (now) => {
+      const facts = [...store.facts.values(), ...store.cold.values()]
+        .map(fact => ({ factId: fact.factId, content: fact.content, category: fact.category }))
+      const projection = intimacyProjection(store, now)
+      const lines = profileLines(deriveProfile(
+        facts,
+        store.avoidance.map(entry => entry.topic),
+        { level: projection.level, days: projection.days, shares: projection.shares },
+      ))
+      const milestone = milestoneLine(projection.days)
+      if (milestone != null)
+        lines.push(milestone)
+      return lines
     },
   }
 }

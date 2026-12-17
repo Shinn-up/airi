@@ -13,6 +13,8 @@ export interface MemoryOpsSource {
   offerLines?: (now: Date) => string[]
   /** t38（slice-11）：对话护栏指令行；缺省不渲染该段。 */
   guardLines?: (now: Date) => string[]
+  /** t40（slice-12）：用户画像归纳行；缺省不渲染该段。 */
+  profileLines?: (now: Date) => string[]
 }
 
 /** turn 走注入；replay 只读历史消息，不得再触管线（P1-AC-11） */
@@ -47,7 +49,10 @@ export function buildMemoryOpsBlock(
 
   const offerLines = source.offerLines?.(now) ?? []
   const guardLines = source.guardLines?.(now) ?? []
+  const profileLines = source.profileLines?.(now) ?? []
   const tail: string[] = []
+  if (profileLines.length > 0)
+    tail.push('## 用户画像（按类别归纳，源自账本事实）', ...profileLines)
   if (offerLines.length > 0)
     tail.push('## 可提议帮忙（仅当对话自然到达；用户接了才执行，被拒不追问）', ...offerLines)
   if (guardLines.length > 0)
