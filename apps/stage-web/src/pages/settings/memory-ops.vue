@@ -5,12 +5,12 @@ import type { LedgerEvent, MemoryOpsDebugSnapshot } from '@proj-airi/stage-ui/st
 
 import { errorMessageFrom } from '@moeru/std'
 import { useMemoryOpsAutoStore, useMemoryOpsServerUrl } from '@proj-airi/stage-ui/stores/memory-ops-auto'
-import { decideConfirmation, fetchPendingConfirmations } from '@proj-airi/stage-ui/stores/memory-ops-confirm'
+import { createEventStream, decideConfirmation, fetchPendingConfirmations } from '@proj-airi/stage-ui/stores/memory-ops-confirm'
 import { memoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { Alert, Button, Input, Skeleton } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -99,8 +99,44 @@ async function decide(item: ConfirmationItem, approved: boolean) {
   }
 }
 
-onMounted(() => void loadConfirmations())
-watch(serverUrl, () => void loadConfirmations())
+// slice-18：订阅服务端事件流，事件到达即重载待确认列表与面板。
+type StreamStatus = 'off' | 'connecting' | 'open' | 'error'
+const streamStatus = ref<StreamStatus>('off')
+let eventStream: { close: () => void } | undefined
+
+function connectStream() {
+  eventStream?.close()
+  eventStream = undefined
+  if (serverUrl.value.trim() === '') {
+    streamStatus.value = 'off'
+    return
+  }
+  streamStatus.value = 'connecting'
+  eventStream = createEventStream({
+    baseUrl: serverUrl.value,
+    handlers: {
+      onOpen: () => { streamStatus.value = 'open' },
+      onError: () => { streamStatus.value = 'error' },
+      onEvent: () => {
+        void loadConfirmations()
+        void load()
+      },
+    },
+  })
+}
+
+onMounted(() => {
+  void loadConfirmations()
+  connectStream()
+})
+watch(serverUrl, () => {
+  void loadConfirmations()
+  connectStream()
+})
+onBeforeUnmount(() => {
+  eventStream?.close()
+  eventStream = undefined
+})
 
 function formatTime(iso: string): string {
   const date = new Date(iso)
@@ -176,13 +212,18 @@ function eventDetail(event: LedgerEvent): string {
           <h2 :class="['text-lg font-medium']">
             {{ t('settings.pages.modules.memory-ops.confirm.title') }}
           </h2>
-          <Button
-            size="sm"
-            color="neutral"
-            :label="t('settings.pages.modules.memory-ops.confirm.refresh')"
-            :loading="confirmLoading"
-            @click="loadConfirmations"
-          />
+          <div :class="['flex items-center gap-2']">
+            <span v-if="serverUrl.trim() !== ''" :class="['text-xs text-neutral-500 dark:text-neutral-400']">
+              {{ streamStatus === 'open' ? t('settings.pages.modules.memory-ops.confirm.live-open') : streamStatus === 'error' ? t('settings.pages.modules.memory-ops.confirm.live-error') : t('settings.pages.modules.memory-ops.confirm.live-connecting') }}
+            </span>
+            <Button
+              size="sm"
+              color="neutral"
+              :label="t('settings.pages.modules.memory-ops.confirm.refresh')"
+              :loading="confirmLoading"
+              @click="loadConfirmations"
+            />
+          </div>
         </div>
         <p v-if="serverUrl.trim() === ''" :class="['text-sm text-neutral-500 dark:text-neutral-400']">
           {{ t('settings.pages.modules.memory-ops.confirm.need-server') }}
