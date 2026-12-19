@@ -91,15 +91,17 @@ export async function consolidate(
   const merged: string[] = []
   const corrected: string[] = []
   const skipped: [string, string][] = []
-  for (const candidate of await extractor(dayLog)) {
+  const turns = dayLog.turns.filter(turn => !neverRememberHit(turn.text, policy))
+  for (const candidate of await extractor({ ...dayLog, turns })) {
+    const fields = [candidate.content, candidate.category, ...candidate.keywords, ...candidate.sourceTurnIds, candidate.corrects ?? '']
+    if (fields.some(field => neverRememberHit(field, policy))) {
+      await store.event('fact_skipped', { run_id: runId, reason: 'never_remember' })
+      skipped.push([candidate.content, 'never_remember'])
+      continue
+    }
     if (!policy.remember.includes(candidate.category)) {
       await store.event('fact_skipped', { run_id: runId, reason: 'category', content: candidate.content })
       skipped.push([candidate.content, 'category'])
-      continue
-    }
-    if (neverRememberHit(candidate.content, policy)) {
-      await store.event('fact_skipped', { run_id: runId, reason: 'never_remember', content: candidate.content })
-      skipped.push([candidate.content, 'never_remember'])
       continue
     }
     if (candidate.corrects) {
@@ -158,7 +160,7 @@ export async function consolidate(
     accepted,
     merged,
     corrected,
-    skipped,
+    skipped: skipped.map(([content, reason]) => [reason === 'never_remember' ? '' : content, reason]),
     archived,
   })
   return { duplicate: false, runId, accepted, merged, corrected, skipped, archived }

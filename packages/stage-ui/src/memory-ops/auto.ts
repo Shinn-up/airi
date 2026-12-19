@@ -7,6 +7,7 @@ import type { DayLog, MemoryOpsPolicy, Turn } from './types'
 import { format } from 'date-fns'
 
 import { appendTurn, buildDayLog, daylogDates, pruneExpiredDaylogs } from './daylog'
+import { neverRememberHit } from './policy'
 import { detectRememberRequest } from './remember-intent'
 import { rememberNow, runDue } from './trigger'
 
@@ -36,6 +37,12 @@ export function createMemoryOpsDriver(deps: MemoryOpsDriverDeps): MemoryOpsDrive
 
   async function onTurn(persona: string, date: string, turn: Turn): Promise<void> {
     try {
+      const policy = deps.getPolicy(persona)
+      if (neverRememberHit(turn.text, policy)) {
+        const store = await deps.openStore(persona)
+        await store?.event('fact_skipped', { reason: 'never_remember', source_turn_id: turn.id })
+        return
+      }
       await appendTurn(deps.storage, persona, date, turn)
       if (turn.role !== 'user')
         return
@@ -47,7 +54,6 @@ export function createMemoryOpsDriver(deps: MemoryOpsDriverDeps): MemoryOpsDrive
         log('memory-ops: store unavailable, explicit remember skipped')
         return
       }
-      const policy = deps.getPolicy(persona)
       // 「记一下」命中句以单轮 daylog 走 explicit；候选兜底白名单首类，模型可用时由它复判类别。
       const dayLog: DayLog = {
         date,
