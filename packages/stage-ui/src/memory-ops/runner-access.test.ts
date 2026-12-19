@@ -43,3 +43,17 @@ it('t58 binds REST and streaming credentials to one loopback origin', async () =
     pairRunner('', '')
   }
 })
+
+it('t58 cancels pending reads when the operator disconnects', async () => {
+  const { pairRunner } = await import('./runner-access')
+  let signal: AbortSignal | undefined
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    signal = init.signal ?? undefined
+    return Response.json({ confirmations: [] })
+  })
+  pairRunner(baseUrl, crypto.randomUUID())
+  const result = fetchPendingConfirmations({ baseUrl })
+  pairRunner('', '')
+  await expect(result).rejects.toThrow()
+  expect(signal?.aborted).toBe(true)
+})

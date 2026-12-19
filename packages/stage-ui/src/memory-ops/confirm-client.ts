@@ -3,6 +3,8 @@
  * 只做发起查询与决议，执行仍在程序侧闸（deny-by-default 不变）。
  */
 
+import { runnerFetch } from './runner-access'
+
 export type ConfirmFetch = (url: string, init?: { method?: string, headers?: Record<string, string>, body?: string, signal?: AbortSignal }) => Promise<Response>
 
 export interface ConfirmationItem {
@@ -42,7 +44,7 @@ function toItem(raw: ServerRow): ConfirmationItem {
 
 export async function fetchPendingConfirmations(options: { baseUrl: string, fetch?: ConfirmFetch, signal?: AbortSignal }): Promise<ConfirmationItem[]> {
   const base = options.baseUrl.trim().replace(/\/+$/, '')
-  const fetcher = options.fetch ?? globalThis.fetch
+  const fetcher = options.fetch ?? runnerFetch
   const response = await fetcher(`${base}/confirmations?status=pending`, options.signal ? { signal: options.signal } : undefined)
   if (!response.ok)
     throw new Error(`确认服务返回 HTTP ${response.status}`)
@@ -54,7 +56,7 @@ export async function fetchPendingConfirmations(options: { baseUrl: string, fetc
 
 export async function decideConfirmation(options: { baseUrl: string, id: string, approved: boolean, decidedBy?: string, fetch?: ConfirmFetch, signal?: AbortSignal }): Promise<ConfirmationItem> {
   const base = options.baseUrl.trim().replace(/\/+$/, '')
-  const fetcher = options.fetch ?? globalThis.fetch
+  const fetcher = options.fetch ?? runnerFetch
   const response = await fetcher(`${base}/confirmations/${encodeURIComponent(options.id)}/decide`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

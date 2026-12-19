@@ -1339,6 +1339,11 @@ pages:
         label: Run consolidation
         hint: Manually trigger the cross-day check and consolidate past day logs into the ledger. It needs both personal-memory switches on.
       server-url:
+        code: Pairing code (this window only)
+        pair: Connect
+        disconnect: Disconnect
+        off: Disconnected
+        invalid: Enter a local runner URL without a path.
         label: Memory service URL
         hint: Leave empty to keep memory local. With an airi-runner URL, search asks the server first and falls back to local memory on failure.
         placeholder: http://127.0.0.1:8000 (empty means local)

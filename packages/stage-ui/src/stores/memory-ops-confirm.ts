@@ -4,3 +4,4 @@ export type { ConfirmationItem } from '../memory-ops/confirm-client'
 // slice-18：事件流客户端门面。
 export { createEventStream, parseSseData } from '../memory-ops/events-stream'
 export type { EventSourceLike, EventStreamHandlers, ServerEvent } from '../memory-ops/events-stream'
+export { pairRunner } from '../memory-ops/runner-access'

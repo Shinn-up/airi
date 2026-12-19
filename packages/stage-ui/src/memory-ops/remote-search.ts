@@ -2,6 +2,8 @@ import type { RecallHit } from './types'
 
 import { errorMessageFrom } from '@moeru/std'
 
+import { runnerFetch } from './runner-access'
+
 /**
  * T36 前端服务端优先检索（slice-10 B2 收尾）：airi-runner search API 的只读适配。
  * 服务端响应 snake_case（与 Python 参考实现同 schema），此处映射为 RecallHit。
@@ -41,7 +43,7 @@ function toHit(raw: unknown): RecallHit {
 
 export async function remoteSearch(options: RemoteSearchOptions): Promise<RecallHit[]> {
   const base = options.baseUrl.trim().replace(/\/+$/, '')
-  const fetcher = options.fetch ?? globalThis.fetch
+  const fetcher = options.fetch ?? runnerFetch
   const url = `${base}/personas/${encodeURIComponent(options.persona)}/memory/search?q=${encodeURIComponent(options.query)}`
   const response = await fetcher(url, options.signal ? { signal: options.signal } : undefined)
   if (!response.ok)

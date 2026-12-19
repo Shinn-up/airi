@@ -1260,6 +1260,11 @@ pages:
         label: 补跑固化
         hint: 手动触发跨日检查，把往日报道的当日日志固化进账本；需先打开个人记忆与档位两个开关。
       server-url:
+        code: 配对码（仅当前窗口有效）
+        pair: 连接
+        disconnect: 断开
+        off: 未连接
+        invalid: 请输入不带路径的本机 Runner 地址。
         label: 记忆服务地址
         hint: 留空只用本地记忆；填上 airi-runner 地址后优先问服务端，失败自动回退本地。
         placeholder: http://127.0.0.1:8000（留空 = 本地）

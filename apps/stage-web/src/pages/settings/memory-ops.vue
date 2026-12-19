@@ -5,7 +5,7 @@ import type { LedgerEvent, MemoryOpsDebugSnapshot } from '@proj-airi/stage-ui/st
 
 import { errorMessageFrom } from '@moeru/std'
 import { useMemoryOpsAutoStore, useMemoryOpsServerUrl } from '@proj-airi/stage-ui/stores/memory-ops-auto'
-import { createEventStream, decideConfirmation, fetchPendingConfirmations } from '@proj-airi/stage-ui/stores/memory-ops-confirm'
+import { createEventStream, decideConfirmation, fetchPendingConfirmations, pairRunner } from '@proj-airi/stage-ui/stores/memory-ops-confirm'
 import { memoryOpsDebugSnapshot } from '@proj-airi/stage-ui/stores/memory-ops-debug'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { Alert, Button, Input, Skeleton } from '@proj-airi/ui'
@@ -17,6 +17,8 @@ const { t } = useI18n()
 const { activeCardId } = storeToRefs(useAiriCardStore())
 const auto = useMemoryOpsAutoStore()
 const serverUrl = useMemoryOpsServerUrl()
+const pairingCode = ref('')
+let requestVersion = 0
 
 type Status = 'loading' | 'ready' | 'unavailable' | 'error'
 
@@ -65,6 +67,7 @@ const confirmError = ref('')
 const decidingId = ref('')
 
 async function loadConfirmations() {
+  const version = ++requestVersion
   if (serverUrl.value.trim() === '') {
     confirmations.value = []
     confirmError.value = ''
@@ -73,14 +76,19 @@ async function loadConfirmations() {
   confirmLoading.value = true
   confirmError.value = ''
   try {
-    confirmations.value = await fetchPendingConfirmations({ baseUrl: serverUrl.value })
+    const items = await fetchPendingConfirmations({ baseUrl: serverUrl.value })
+    if (version === requestVersion)
+      confirmations.value = items
   }
   catch (error) {
+    if (version !== requestVersion)
+      return
     confirmations.value = []
     confirmError.value = errorMessageFrom(error) ?? ''
   }
   finally {
-    confirmLoading.value = false
+    if (version === requestVersion)
+      confirmLoading.value = false
   }
 }
 
@@ -129,10 +137,29 @@ onMounted(() => {
   void loadConfirmations()
   connectStream()
 })
-watch(serverUrl, () => {
-  void loadConfirmations()
-  connectStream()
-})
+function updatePairing(disconnect = false) {
+  eventStream?.close()
+  requestVersion++
+  confirmations.value = []
+  confirmError.value = ''
+  confirmLoading.value = false
+  streamStatus.value = 'off'
+  try {
+    pairRunner(serverUrl.value, disconnect ? '' : pairingCode.value)
+    if (!disconnect) {
+      void loadConfirmations()
+      connectStream()
+    }
+  }
+  catch {
+    confirmError.value = t('settings.pages.modules.memory-ops.server-url.invalid')
+  }
+  finally {
+    pairingCode.value = ''
+  }
+}
+
+watch(serverUrl, () => updatePairing(true), { flush: 'sync' })
 onBeforeUnmount(() => {
   eventStream?.close()
   eventStream = undefined
@@ -204,6 +231,14 @@ function eventDetail(event: LedgerEvent): string {
         <p :class="['text-xs text-neutral-500 dark:text-neutral-400']">
           {{ t('settings.pages.modules.memory-ops.server-url.hint') }}
         </p>
+        <label for="runner-pairing-code" :class="['text-sm font-medium']">
+          {{ t('settings.pages.modules.memory-ops.server-url.code') }}
+        </label>
+        <div :class="['flex flex-wrap items-center gap-2']">
+          <Input id="runner-pairing-code" v-model="pairingCode" type="password" autocomplete="off" size="sm" @keydown.enter.prevent="updatePairing()" />
+          <Button size="sm" color="neutral" :disabled="!pairingCode.trim() || !serverUrl.trim()" :label="t('settings.pages.modules.memory-ops.server-url.pair')" @click="updatePairing()" />
+          <Button size="sm" color="neutral" :label="t('settings.pages.modules.memory-ops.server-url.disconnect')" @click="updatePairing(true)" />
+        </div>
       </section>
 
       <!-- 待确认的外部操作：批准/拒绝落回程序侧确认闸（slice-17） -->
@@ -214,7 +249,7 @@ function eventDetail(event: LedgerEvent): string {
           </h2>
           <div :class="['flex items-center gap-2']">
             <span v-if="serverUrl.trim() !== ''" :class="['text-xs text-neutral-500 dark:text-neutral-400']">
-              {{ streamStatus === 'open' ? t('settings.pages.modules.memory-ops.confirm.live-open') : streamStatus === 'error' ? t('settings.pages.modules.memory-ops.confirm.live-error') : t('settings.pages.modules.memory-ops.confirm.live-connecting') }}
+              {{ streamStatus === 'off' ? t('settings.pages.modules.memory-ops.server-url.off') : streamStatus === 'open' ? t('settings.pages.modules.memory-ops.confirm.live-open') : streamStatus === 'error' ? t('settings.pages.modules.memory-ops.confirm.live-error') : t('settings.pages.modules.memory-ops.confirm.live-connecting') }}
             </span>
             <Button
               size="sm"
