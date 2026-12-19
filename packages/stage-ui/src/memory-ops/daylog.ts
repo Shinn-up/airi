@@ -4,6 +4,8 @@ import type { DayLog, Turn } from './types'
 
 import { format, parseISO, subDays } from 'date-fns'
 
+import { withMemoryLock } from './lock'
+
 export const DAYLOG_TURN_LIMIT = 400
 export const DAYLOG_RETENTION_DAYS = 7
 
@@ -14,10 +16,12 @@ function daylogKey(persona: string, date: string) {
 /** 发送重试幂等靠 turn.id；单日上限留尾，超限丢最旧。 */
 export async function appendTurn(store: Storage, persona: string, date: string, turn: Turn): Promise<void> {
   const key = daylogKey(persona, date)
-  const turns = (await store.getItem<Turn[]>(key)) ?? []
-  if (turns.some(t => t.id === turn.id))
-    return
-  await store.setItem(key, [...turns, turn].slice(-DAYLOG_TURN_LIMIT))
+  await withMemoryLock(`airi:${key}`, async () => {
+    const turns = (await store.getItem<Turn[]>(key)) ?? []
+    if (turns.some(t => t.id === turn.id))
+      return
+    await store.setItem(key, [...turns, turn].slice(-DAYLOG_TURN_LIMIT))
+  })
 }
 
 /** candidates 恒为空：候选由 extractor 产出，装配层不预判。 */
@@ -42,6 +46,6 @@ export async function pruneExpiredDaylogs(store: Storage, persona: string, compl
   const cutoff = format(subDays(parseISO(nowIsoDate), DAYLOG_RETENTION_DAYS), 'yyyy-MM-dd')
   for (const date of completedDates) {
     if (date < cutoff)
-      await store.removeItem(daylogKey(persona, date))
+      await withMemoryLock(`airi:${daylogKey(persona, date)}`, () => store.removeItem(daylogKey(persona, date)))
   }
 }

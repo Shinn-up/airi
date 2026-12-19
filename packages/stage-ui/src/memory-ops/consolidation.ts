@@ -66,6 +66,16 @@ export async function consolidate(
   policy: MemoryOpsPolicy,
   opts: ConsolidateOptions = {},
 ): Promise<ConsolidateResult> {
+  const previous = completedRun(store, dayLog, policy, opts)
+  if (previous)
+    return previous
+  const turns = dayLog.turns.filter(turn => !neverRememberHit(turn.text, policy))
+  const candidates = await extractor({ ...dayLog, turns })
+  return store.withWriteLock(async current => completedRun(current, dayLog, policy, opts)
+    ?? commitRun(current, dayLog, candidates, policy, opts))
+}
+
+function completedRun(store: MemoryOpsStore, dayLog: DayLog, policy: MemoryOpsPolicy, opts: ConsolidateOptions) {
   const source = opts.source ?? 'daily'
   const empty: Omit<ConsolidateResult, 'runId'> = { duplicate: true, accepted: [], merged: [], corrected: [], skipped: [], archived: [] }
   for (const e of store.eventsOf('run_completed')) {
@@ -77,7 +87,16 @@ export async function consolidate(
     if (source !== 'explicit' || e.turn_id === opts.turnId)
       return { ...empty, runId: String(e.run_id) }
   }
+}
 
+async function commitRun(
+  store: MemoryOpsStore,
+  dayLog: DayLog,
+  candidates: Candidate[],
+  policy: MemoryOpsPolicy,
+  opts: ConsolidateOptions,
+): Promise<ConsolidateResult> {
+  const source = opts.source ?? 'daily'
   const now = store.now()
   let runId = `run-${dayLog.date}-${policy.characterId}`
   if (source === 'explicit')
@@ -91,8 +110,7 @@ export async function consolidate(
   const merged: string[] = []
   const corrected: string[] = []
   const skipped: [string, string][] = []
-  const turns = dayLog.turns.filter(turn => !neverRememberHit(turn.text, policy))
-  for (const candidate of await extractor({ ...dayLog, turns })) {
+  for (const candidate of candidates) {
     const fields = [candidate.content, candidate.category, ...candidate.keywords, ...candidate.sourceTurnIds, candidate.corrects ?? '']
     if (fields.some(field => neverRememberHit(field, policy))) {
       await store.event('fact_skipped', { run_id: runId, reason: 'never_remember' })

@@ -13,6 +13,7 @@ import { guardLines } from './dialogue-guard'
 import { milestoneLine } from './growth'
 import { buildMemoryOpsBlock } from './inject'
 import { intimacyProjection } from './intimacy-ops'
+import { withMemoryLock } from './lock'
 import { deriveProfile, profileLines } from './profile'
 import { proactiveFacts, recall, search } from './recall'
 import { remoteFirstSearch } from './remote-search'
@@ -48,10 +49,7 @@ export function memoryOpsDaylogStorage() {
 }
 
 function withPersonaLock<T>(characterId: string, fn: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
-  if (locks == null)
-    return fn()
-  return locks.request(`airi:memory-ops:${characterId}`, fn)
+  return withMemoryLock(`airi:memory-ops:${characterId}`, fn)
 }
 
 const loaded = new Map<string, MemoryOpsStore>()

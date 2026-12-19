@@ -3,12 +3,13 @@ import type { Storage } from 'unstorage'
 import type { AvoidanceEntry, Fact, LedgerEvent } from './types'
 
 import { categoryWeight, MENTION_BONUS, STRENGTH_CAP } from './decay'
+import { withMemoryLock } from './lock'
 
 export interface StoreOptions {
   storage: Storage
   /** JS 类实例不可调用，时钟契约用 { now() } 对应 Python 可调用 Clock */
   clock: { now: () => Date }
-  /** 生产侧注入 navigator.locks 封装；node 测试用默认直通（slice-01 侦察偏差项 2） */
+  /** Production uses a separate lock for each persona. */
   withLock?: <T>(fn: () => Promise<T>) => Promise<T>
 }
 
@@ -37,12 +38,12 @@ export class MemoryOpsStore {
   constructor(options: StoreOptions) {
     this.storage = options.storage
     this.clock = options.clock
-    this.lock = options.withLock ?? passthrough
+    this.lock = options.withLock ?? (fn => withMemoryLock('airi:memory-ops:default', fn))
   }
 
   static async open(options: StoreOptions): Promise<MemoryOpsStore> {
     const store = new MemoryOpsStore(options)
-    await store.load()
+    await store.lock(() => store.load())
     return store
   }
 
@@ -82,25 +83,58 @@ export class MemoryOpsStore {
       this.apply(entry)
   }
 
+  // Replay only the tail that other windows appended since our last write.
+  private async catchUp(): Promise<void> {
+    const keys = (await this.storage.getKeys()).filter(key => key.startsWith('ledger:')).sort()
+    const last = [...this.segments.keys()].at(-1)
+    for (const key of keys) {
+      if (last && key < last)
+        continue
+      const offset = this.segments.get(key)?.length ?? 0
+      const entries = await this.storage.getItem<LedgerEvent[]>(key) ?? []
+      for (const entry of entries.slice(offset)) {
+        this.apply(entry)
+        this.ledger.push(entry)
+      }
+      this.segments.set(key, entries)
+    }
+  }
+
+  async withWriteLock<T>(write: (store: MemoryOpsStore) => Promise<T>): Promise<T> {
+    if (this.lock === passthrough)
+      return write(this)
+    return this.lock(async () => {
+      await this.catchUp()
+      // Only this callback can reuse the lock. Other callers still queue on this instance.
+      const scoped = new MemoryOpsStore({ storage: this.storage, clock: this.clock, withLock: passthrough })
+      scoped.facts = this.facts
+      scoped.cold = this.cold
+      scoped.avoidance = this.avoidance
+      scoped.removed = this.removed
+      scoped.ledger = this.ledger
+      scoped.segments = this.segments
+      return write(scoped)
+    })
+  }
+
   eventsOf(type: string): LedgerEvent[] {
     return this.ledger.filter(e => e.type === type)
   }
 
   async event(type: string, fields: Record<string, unknown> = {}): Promise<LedgerEvent> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.event(type, fields))
     const entry: LedgerEvent = { ts: this.now().toISOString(), type }
     for (const [k, v] of Object.entries(fields)) {
       if (v !== undefined)
         entry[k] = v
     }
-    return this.lock(async () => {
-      this.ledger.push(entry)
-      const key = this.segmentKey(this.now())
-      const segment = this.segments.get(key) ?? []
-      segment.push(entry)
-      this.segments.set(key, segment)
-      await this.storage.setItem(key, segment)
-      return entry
-    })
+    const key = this.segmentKey(this.now())
+    const segment = [...(this.segments.get(key) ?? []), entry]
+    await this.storage.setItem(key, segment)
+    this.segments.set(key, segment)
+    this.ledger.push(entry)
+    return entry
   }
 
   private apply(e: LedgerEvent): void {
@@ -183,6 +217,8 @@ export class MemoryOpsStore {
   }
 
   async writeSnapshot(): Promise<void> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.writeSnapshot())
     const snap = {
       ledgerLen: this.ledger.length,
       facts: [...this.facts.values()],
@@ -190,7 +226,7 @@ export class MemoryOpsStore {
       avoidance: this.avoidance,
       removed: Object.fromEntries(this.removed),
     }
-    await this.lock(() => this.storage.setItem('snapshot', clone(snap)))
+    await this.storage.setItem('snapshot', clone(snap))
   }
 
   /** 编号跨热/冷/墓碑取最大值，删除后不复用（P1-AC-16） */
@@ -202,6 +238,8 @@ export class MemoryOpsStore {
   }
 
   async addAvoidance(topic: string, turnId: string): Promise<void> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.addAvoidance(topic, turnId))
     await this.event('avoidance_added', { topic, source_turn_id: turnId })
     this.avoidance.push({ topic, createdAt: this.now().toISOString(), sourceTurnId: turnId })
   }
@@ -211,6 +249,8 @@ export class MemoryOpsStore {
   }
 
   async noteMention(factId: string, turnId: string, weight: number): Promise<void> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.noteMention(factId, turnId, weight))
     const revived = this.cold.has(factId)
     const fact = revived ? this.cold.get(factId) : this.facts.get(factId)
     if (fact == null)
@@ -243,6 +283,8 @@ export class MemoryOpsStore {
     sourceTurnId: string,
     opts: { keywords?: string[], weight?: number } = {},
   ): Promise<Fact | null> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.correct(factId, newContent, sourceTurnId, opts))
     const revived = this.cold.has(factId)
     const fact = revived ? this.cold.get(factId) : this.facts.get(factId)
     if (fact == null) {
@@ -280,6 +322,8 @@ export class MemoryOpsStore {
 
   /** 平台隐私能力：墓碑跨分段生效，replay 后不复活（P1-AC-16） */
   async remove(ids: string[]): Promise<void> {
+    if (this.lock !== passthrough)
+      return this.withWriteLock(store => store.remove(ids))
     await this.event('fact_removed', { ids: [...ids] })
     for (const fid of ids) {
       this.facts.delete(fid)
