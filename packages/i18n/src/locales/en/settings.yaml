@@ -1309,6 +1309,54 @@ pages:
             verbose-json-unsupported: >-
               Your provider did not return verbose_json segments. Confidence
               filtering had no effect on the last transcription.
+    memory-ops:
+      title: Memory ledger
+      description: A read-only look at the events, facts, and injected text behind personal memory.
+      refresh: Refresh
+      unavailable: No memory data yet. Turn on personal memory, chat once, then refresh.
+      error: The memory data could not load.
+      events:
+        title: Recent events
+        empty: No events recorded.
+      facts:
+        title: Facts
+        empty: No facts stored.
+        hot: Active
+        cold: Dormant
+        strength: 'strength {strength}, effective {effective}'
+        mentions: '{count} mention | {count} mentions'
+      avoidance:
+        title: Avoided topics
+        empty: No topics to avoid.
+      injection:
+        title: Current injection block
+        empty: Nothing is injected right now.
+      daylog:
+        title: Day logs
+        empty: No day logs yet.
+        turns: '{count} turn | {count} turns'
+      run-due:
+        label: Run consolidation
+        hint: Manually trigger the cross-day check and consolidate past day logs into the ledger. It needs both personal-memory switches on.
+      server-url:
+        code: Pairing code (this window only)
+        pair: Connect
+        disconnect: Disconnect
+        off: Disconnected
+        invalid: Enter a local runner URL without a path.
+        label: Memory service URL
+        hint: Leave empty to keep memory local. With an airi-runner URL, search asks the server first and falls back to local memory on failure.
+        placeholder: http://127.0.0.1:8000 (empty means local)
+      confirm:
+        title: Pending external actions
+        refresh: Refresh
+        need-server: Set the memory service URL above to see pending actions.
+        empty: No pending actions.
+        approve: Approve
+        deny: Deny
+        live-connecting: Connecting to events…
+        live-open: Live connected
+        live-error: Live disconnected
     memory-long-term:
       enable: Use long-term memory
       enable-description: The character remembers what you talk about. When this is off, it remembers nothing.

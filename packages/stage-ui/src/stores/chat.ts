@@ -43,6 +43,8 @@ import {
   AIRI_CHAT_SESSION_ID_HEADER,
 } from '../libs/product-signals/headers'
 import { fitRequestSize } from '../libs/request-size-budget'
+import { filterByTier } from '../memory-ops/gating'
+import { memoryOpsBlockFor, memoryOpsSearchRemoteFirst, useIntimacyGatingEnabled, useMemoryOpsEnabled } from '../memory-ops/wiring'
 import { getSpeechBusContext, voiceGenerationEnded } from '../services/speech/bus'
 import { projectApprovalHistory } from '../tools/approval-projection'
 import { ASK_QUESTIONS_TOOL_NAME, askQuestionsContent, composeAskQuestionsPrompt, createAskQuestionsTool } from '../tools/ask-questions'
@@ -50,6 +52,7 @@ import { composeDrawCardPrompt, createDrawCardTool, DRAW_CARD_TOOL_NAME, drawCar
 import { createJudgeRecipeTool, judgmentSkillText } from '../tools/judge-recipe'
 import { projectMcpCatalogHistory } from '../tools/mcp-catalog-projection'
 import { composeMemoryPrompt, createMemoryApprovalTools, createMemoryTools } from '../tools/memory'
+import { createPersonalMemoryTools } from '../tools/personal-memory'
 import { createProposeRecipeTool } from '../tools/propose-recipe'
 import { createSearchIconsTool } from '../tools/search-icons'
 import { createUseRecipeTool } from '../tools/use-recipe'
@@ -72,7 +75,9 @@ import { useChatStreamStore } from './chat/stream-store'
 import { useCheckInStore } from './checkin'
 import { useContextObservabilityStore } from './devtools/context-observability'
 import { useFeatureFlagsStore } from './feature-flags'
+import { useIntimacyStore } from './intimacy'
 import { useMemoryStore } from './memory'
+import { useMemoryOpsAutoStore } from './memory-ops-auto'
 import { useAiriCardStore } from './modules/airi-card'
 import { useAutonomousArtistryStore } from './modules/artistry-autonomous'
 import { useConsciousnessStore } from './modules/consciousness'
@@ -328,6 +333,12 @@ export const useChatStore = defineStore('chat', () => {
   const cardStore = useAiriCardStore()
   const recipes = useRecipesStore()
   const memory = useMemoryStore()
+  const memoryOpsEnabled = useMemoryOpsEnabled()
+  const intimacyGatingEnabled = useIntimacyGatingEnabled()
+  const intimacy = useIntimacyStore()
+  const memoryOpsAuto = useMemoryOpsAutoStore()
+  // 档位子开关只在 memory-ops 总开关开时生效；两个都关时本文件行为逐字等于 slice-02 落地态。
+  const intimacyGatingOn = computed(() => memoryOpsEnabled.value && intimacyGatingEnabled.value)
   // The leader makes the cards of tool calls for every window, so its synced action must exist in the leader even when
   // the leader shows no tool call. Every window creates the chat store, so the chat store creates the card store too.
   const toolCards = useToolCardsStore()
@@ -347,6 +358,7 @@ export const useChatStore = defineStore('chat', () => {
     const persona = personaOf(sessionId)
     const identity = composeSystemPrompt(cardStore.getSystemPrompt(persona))
       + (memory.enabled ? composeMemoryPrompt(memory.indexFor(persona), { approvals: asksApprovals(sessionId) }) : '')
+      + (memoryOpsEnabled.value ? memoryOpsBlockFor(persona) : '')
       + (drawsCards(sessionId) ? composeDrawCardPrompt(toolCards.replyCardFrequency, { askQuestions: asksQuestions(sessionId) }) : '')
       + (asksQuestions(sessionId) ? composeAskQuestionsPrompt() : '')
     const recipeId = chatSession.sessionMetas[sessionId]?.recipeId
@@ -758,10 +770,19 @@ export const useChatStore = defineStore('chat', () => {
     const { conversationId: sessionId } = correlation
     // Each character card keeps its own memories and reads the general ones. A scene's card keeps its own as well.
     const persona = personaOf(sessionId)
-    const sourceTools = async () => [
+    const collectRunTools = async () => [
       ...(typeof tools === 'function' ? await tools() ?? [] : tools ?? []),
       ...memory.enabled ? await createMemoryTools({ read: id => memory.read(id, persona), write: entry => memory.write(entry, persona), forget: id => memory.forget(id, persona) }) : [],
+      ...memoryOpsEnabled.value ? await createPersonalMemoryTools({ search: (query, opts) => memoryOpsSearchRemoteFirst(persona, query, opts?.signal) }, { enabled: true }) : [],
     ]
+    // 档位过滤在装配缝内逐步重取：手动升降档后的下一步清单即收缩或扩张（AC-16）。
+    const sourceTools = async () => {
+      const runTools = await collectRunTools()
+      if (!intimacyGatingOn.value)
+        return runTools
+      await intimacy.refresh(persona)
+      return filterByTier(runTools, intimacy.projections[persona]?.level ?? 'L1')
+    }
     // A recipe's own session runs only that recipe. It cannot start recipes, save them, or choose silence.
     if (isTaskSession(sessionId))
       return sourceTools
@@ -1738,6 +1759,8 @@ export const useChatStore = defineStore('chat', () => {
       resolveStep,
       signal,
       model: modelId,
+      // t25（US-10）：语音 turn 收步数上界，控语音时延；文字 turn 走上游默认。
+      maxSteps: voice ? 3 : undefined,
       chatProvider,
       messageId: payload.messageId,
       attachments: await storeChatAttachments(payload.attachments, payload.sessionId),
@@ -1840,8 +1863,15 @@ export const useChatStore = defineStore('chat', () => {
   async function send(payload: ChatSendPayload): Promise<ChatSendResult> {
     assertSessionOpen(payload.sessionId)
     assertChatReady(payload.sessionId)
+    // 用户主动发送是唯一计天入口；重试与语音转写不另计。countDay 内部吞故障，不牵连发送。
+    if (intimacyGatingOn.value)
+      await intimacy.countDay(personaOf(payload.sessionId))
     try {
-      return await executeSend(payload)
+      const result = await executeSend(payload)
+      // slice-05 固化驱动接缝：user 与 assistant 终稿落 daylog，「记一下」在驱动内即时固化。
+      // 双开关关时零触达；故障只 log，不牵连发送（对齐 countDay 口径）。
+      void memoryOpsAuto.ingestSend(personaOf(payload.sessionId), result.messages)
+      return result
     }
     catch (error) {
       appendSendError(payload.sessionId, error)

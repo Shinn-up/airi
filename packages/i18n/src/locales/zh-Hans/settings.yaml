@@ -1230,6 +1230,54 @@ pages:
               注意：如果您的提供商不支持 verbose_json 结果处理，此设置将不会有任何效果。
             verbose-json-unsupported: >-
               如果您的提供商没有返回 verbose_json 结果。置信度阈值将不会影响转录。
+    memory-ops:
+      title: 记忆账本
+      description: 只读查看个人记忆的事件、事实与注入内容。
+      refresh: 刷新
+      unavailable: 还没有记忆数据。打开个人记忆开关、聊一轮后再刷新。
+      error: 记忆数据加载失败。
+      events:
+        title: 最近事件
+        empty: 尚未记录任何事件。
+      facts:
+        title: 事实
+        empty: 还没有存储事实。
+        hot: 活跃
+        cold: 沉睡
+        strength: 强度 {strength}，衰减后 {effective}
+        mentions: 被提及 {count} 次
+      avoidance:
+        title: 回避话题
+        empty: 没有需要回避的话题。
+      injection:
+        title: 当前注入块
+        empty: 本轮没有注入内容。
+      daylog:
+        title: 当日日志
+        empty: 还没有当日日志。
+        turns: 共 {count} 条
+      run-due:
+        label: 补跑固化
+        hint: 手动触发跨日检查，把往日报道的当日日志固化进账本；需先打开个人记忆与档位两个开关。
+      server-url:
+        code: 配对码（仅当前窗口有效）
+        pair: 连接
+        disconnect: 断开
+        off: 未连接
+        invalid: 请输入不带路径的本机 Runner 地址。
+        label: 记忆服务地址
+        hint: 留空只用本地记忆；填上 airi-runner 地址后优先问服务端，失败自动回退本地。
+        placeholder: http://127.0.0.1:8000（留空 = 本地）
+      confirm:
+        title: 待确认的外部操作
+        refresh: 刷新待确认
+        need-server: 先在上面填记忆服务地址，再查看待确认操作。
+        empty: 没有待确认的操作。
+        approve: 批准
+        deny: 拒绝
+        live-connecting: 事件流连接中…
+        live-open: 实时已连接
+        live-error: 实时已断开
     memory-long-term:
       enable: 使用长期记忆
       enable-description: 角色会记住聊过的事。关掉后，它什么都不记得。

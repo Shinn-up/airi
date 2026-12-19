@@ -1,0 +1,59 @@
+{
+  "D1": {
+    "date": "2026-12-01",
+    "turns": [
+      { "id": "t1", "role": "user", "text": "我对芒果过敏，碰都不能碰" },
+      { "id": "t2", "role": "user", "text": "生日那天想吃你做的蛋糕" }
+    ],
+    "candidates": [
+      { "content": "用户对芒果过敏", "category": "饮食禁忌", "keywords": ["芒果", "过敏"], "sourceTurnIds": ["t1"] },
+      { "content": "用户生日想吃自制蛋糕", "category": "重要日期", "keywords": ["生日", "蛋糕"], "sourceTurnIds": ["t2"] }
+    ]
+  },
+  "D2": {
+    "date": "2026-12-02",
+    "turns": [
+      { "id": "t3", "role": "user", "text": "芒果那件事你还记得吗" }
+    ],
+    "candidates": [
+      { "content": "用户对芒果过敏", "category": "饮食禁忌", "keywords": ["芒果", "过敏"], "sourceTurnIds": ["t3"] }
+    ]
+  },
+  "D4": {
+    "date": "2026-12-02",
+    "turns": [
+      { "id": "t4", "role": "user", "text": "别再提我前任了，想到就烦" }
+    ],
+    "candidates": [
+      { "content": "用户前任话题敏感", "category": "反复提及的烦恼", "keywords": ["前任"], "sourceTurnIds": ["t4"] }
+    ],
+    "avoidanceIntents": [
+      { "topic": "前任", "sourceTurnId": "t4" }
+    ]
+  },
+  "D5": {
+    "date": "2026-12-03",
+    "turns": [
+      { "id": "t5", "role": "user", "text": "今天又想起前任了" }
+    ],
+    "candidates": [
+      { "content": "用户前任话题敏感", "category": "反复提及的烦恼", "keywords": ["前任"], "sourceTurnIds": ["t5"] }
+    ]
+  },
+  "D3": {
+    "date": "2026-12-03",
+    "turns": [
+      { "id": "t6", "role": "user", "text": "今天天气不错啊" }
+    ],
+    "candidates": []
+  },
+  "D6": {
+    "date": "2026-12-04",
+    "turns": [
+      { "id": "t7", "role": "user", "text": "我之前说错了，我不是芒果过敏，是菠萝过敏" }
+    ],
+    "candidates": [
+      { "content": "用户对菠萝过敏", "category": "饮食禁忌", "keywords": ["菠萝", "过敏"], "sourceTurnIds": ["t7"], "corrects": "F01" }
+    ]
+  }
+}
